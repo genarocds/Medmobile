@@ -55,3 +55,24 @@ test("does not redact ordinary numbers or unlabelled dates as identifiers", () =
   assert.equal(result.piiCount, 0);
   assert.equal(result.redactedText, source);
 });
+
+test("a name never runs onto the next line of a multi-line note", () => {
+  const source = "Patient: Maria Example\nDOB: 02/14/1980\nAddress: 12 Calle Sol, San Juan";
+  const result = analyzeLocally(source);
+  const name = result.findings.find((item) => item.category === "name");
+  assert.equal(name?.value, "Maria Example");
+  assert.equal(result.redactedText, "Patient: [NAME]\nDOB: [DATE OF BIRTH]\nAddress: [ADDRESS]");
+});
+
+test("lowercase text after a name label is not treated as a name", () => {
+  const pain = analyzeLocally("Name: pain in left knee since Monday");
+  assert.ok(!pain.findings.some((item) => item.category === "name"));
+  const seen = analyzeLocally("Patient name: John Smith was seen today");
+  assert.equal(seen.findings.find((item) => item.category === "name")?.value, "John Smith");
+});
+
+test("name labels are matched in any letter case, names stay capitalized", () => {
+  assert.equal(analyzeLocally("PATIENT: MARIA EXAMPLE").findings.find((i) => i.category === "name")?.value, "MARIA EXAMPLE");
+  assert.equal(analyzeLocally("Nombre del paciente: José Pérez").findings.find((i) => i.category === "name")?.value, "José Pérez");
+  assert.ok(!analyzeLocally("Name:\nJohn Smith").findings.some((i) => i.category === "name"));
+});

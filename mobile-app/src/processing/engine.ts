@@ -25,13 +25,24 @@ type Pattern = {
   capture?: number;
 };
 
+// Case-insensitive label match without the `i` flag, so the captured name must
+// still start with a real capital letter (`Name: pain in knee` is not a name).
+const ci = (word: string): string =>
+  [...word].map((c) => `[${c.toUpperCase()}${c.toLowerCase()}]`).join("");
+// A name word: capital letter first. Horizontal whitespace only, so a name
+// never runs onto the next line (`Maria Example\nDOB: ...`).
+const NAME_WORD = "[A-ZÀ-ÖØ-Þ][A-Za-zÀ-ÖØ-öø-ÿ'’-]+";
+
 const PII_PATTERNS: Pattern[] = [
   { category: "email", expression: /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi },
   { category: "ssn", expression: /\b\d{3}-\d{2}-\d{4}\b/g },
   { category: "record", expression: /\b(?:MRN|medical record(?: number)?|número de expediente|numero de expediente)\s*[:#-]?\s*([A-Z0-9-]{5,})/gi, capture: 1 },
   { category: "date", expression: /\b(?:DOB|date of birth|fecha de nacimiento)\s*[:#-]?\s*(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/gi, capture: 1 },
   { category: "phone", expression: /(?:^|[^0-9])((?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4})(?!\d)/g, capture: 1 },
-  { category: "name", expression: /\b(?:patient(?:\s+name)?|name|nombre(?:\s+del?\s+paciente)?|paciente)\s*[:#-]\s*([A-ZÀ-ÖØ-öø-ÿ][A-ZÀ-ÖØ-öø-ÿ'’-]+(?:\s+[A-ZÀ-ÖØ-öø-ÿ][A-ZÀ-ÖØ-öø-ÿ'’-]+){0,3})/giu, capture: 1 },
+  { category: "name", expression: new RegExp(
+    `\\b(?:${ci("patient")}(?:[ \\t]+${ci("name")})?|${ci("name")}|${ci("nombre")}(?:[ \\t]+${ci("de")}l?[ \\t]+${ci("paciente")})?|${ci("paciente")})[ \\t]*[:#-][ \\t]*(${NAME_WORD}(?:[ \\t]+${NAME_WORD}){0,3})`,
+    "gu",
+  ), capture: 1 },
   { category: "address", expression: /\b(?:address|dirección|direccion|street address)\s*[:#-]\s*([^\r\n]{5,100})/giu, capture: 1 },
 ];
 
