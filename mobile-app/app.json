@@ -15,7 +15,16 @@
       "package": "com.genarocds.medmobile"
     },
     "plugins": [
-      "expo-document-picker"
+      "expo-document-picker",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Medmobile uses the camera only to photograph a document you choose to read. The photo is processed on this device.",
+          "photosPermission": "Medmobile reads only the photo you pick. It is processed on this device.",
+          "microphonePermission": false
+        }
+      ],
+      "./plugins/withMlKitOcrPredownload"
     ]
   }
 }

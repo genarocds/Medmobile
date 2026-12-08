@@ -25,13 +25,24 @@ The current processor is a **rule-based prototype**, not OpenMed, not a validate
 - Import runs on the device. Errors never include file names or contents.
 - PDF reading uses pdf.js via `unpdf`. It is tested in Node and bundles for Android and iOS, but has not been run on physical devices.
 
-Run the import tests with `npm test`.
+Run the tests with `npm test`.
+
+## Photo OCR (on device)
+
+- "Scan with camera" and "Read a photo" read text from an image on the phone. iPhone uses Apple Vision. Android uses Google ML Kit.
+- Nothing is uploaded. The picker's temporary copy of the image is deleted as soon as it has been read. The app asks for a confirmation before each read and tells you what runs where.
+- **Android model download:** the ML Kit text model is delivered by Google Play services, not bundled in the app. The app asks Play services to fetch it at install time (an Android manifest hint added by `plugins/withMlKitOcrPredownload.js`), but if that has not happened yet, the first read needs an internet connection. Phones without Google Play services cannot use OCR.
+- **Needs a development build.** The OCR module is native code, so it does not run in Expo Go. In Expo Go the buttons explain that OCR is unavailable and the rest of the app works. Build with `npx expo prebuild` then `npx expo run:ios` (Mac) or `npx expo run:android`.
+- Recognized text opens in the editable workspace with a reminder to check it. OCR makes mistakes, especially with handwriting, poor light and small print.
+- **Not supported yet:** scanned PDFs, and tuning for Spanish on iPhone.
+- The generated Android manifest still contains the `INTERNET` permission that Expo adds by default. That is separate from OCR, which runs locally.
+- Not yet run on physical devices; accuracy has not been measured.
 
 Image OCR, encrypted persistent storage, user accounts, sync, and production OpenMed inference are planned follow-up work and are not implemented.
 
 ## Run locally
 
-Requirements: Node.js LTS (use the version required by the current Expo SDK), npm, and Expo Go or native iOS / Android development tooling.
+Requirements: Node.js LTS (use the version required by the current Expo SDK), npm, and Expo Go or native iOS / Android development tooling. Photo OCR needs a development build (see below), not Expo Go.
 
 ```bash
 cd mobile-app
@@ -47,6 +58,8 @@ Scan the QR code with Expo Go, or press `a` / `i` when the matching native toolc
 
 - `App.tsx` — MVP screens, navigation, import/export, language toggle.
 - `src/documents/` — file validation and text extraction (txt, PDF, DOCX) with tests.
+- `src/ocr/` — on-device OCR adapter (fails closed, content-free errors) with tests.
+- `plugins/` — Expo config plugin for the Android OCR model hint.
 - `src/processing/engine.ts` — isolated local demonstration processor.
 - `app.json` — iOS and Android app identity and Expo configuration.
 
