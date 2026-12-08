@@ -15,17 +15,27 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
 import { analyzeLocally } from "./src/processing/engine";
 import type { Finding, ProcessingResult } from "./src/processing/engine";
+import { applyRedactions } from "./src/processing/engine";
+import { DocumentImportError, extractDocumentText, getDocumentKind } from "./src/documents/extract";
 
 type Screen = "home" | "workspace" | "history" | "settings";
 type Language = "en" | "es";
-type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string; findings: Finding[] };
+type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; sourceText: string; redactedText: string; findings: Finding[] };
 
 const COPY = {
   en: {
     greeting: "Your documents, handled with care.",
     subtitle: "A private workspace for reviewing and preparing health information.",
     newDocument: "New document",
-    importText: "Import a text file",
+    importText: "Import a document",
+    ocrConfirmTitle: "Run on-device OCR?",
+    ocrConfirmBody: "The selected image will be processed locally on this device using its native text-recognition engine. No image is uploaded. Check the extracted text for mistakes.",
+    ocrConfirmAction: "Run OCR",
+    cancel: "Cancel",
+    redactionOn: "IN REDACTED COPY · TAP TO KEEP",
+    redactionOff: "KEPT · TAP TO REDACT",
+    importHint: "Import TXT, DOCX, text-based PDF, or an image for optional on-device OCR. Scanned PDF pages are not OCR-processed yet.",
+    sourceText: "Source text",
     pasteText: "Paste or type text",
     sample: "Load sample",
     analyze: "Analyze text",
@@ -49,7 +59,7 @@ const COPY = {
     localBody: "This prototype analyzes text on this device. Nothing is uploaded to a Medmobile server. The current rules engine is not OpenMed and is not a validated de-identification tool.",
     limitation: "Prototype only — do not enter real patient information.",
     textPlaceholder: "Paste a synthetic or non-sensitive note here…",
-    importHint: "For this MVP, import .txt files only. PDF and Word support comes later.",
+    
     noFindings: "No matching patterns found. This does not mean the text is free of personal or medical information.",
     noResult: "Add text and run an analysis to see a review here.",
     empty: "No document loaded",
@@ -62,7 +72,7 @@ const COPY = {
     continue: "Continue",
     exportTitle: "Redacted copy",
     exportError: "Could not create the shareable file. Please try again.",
-    importError: "Could not read this file. Please choose a plain-text .txt file.",
+    importError: "Could not import this file. Check its format, size, and whether the native module is available.",
     fileName: "Imported text",
     noShare: "Sharing is not available on this device.",
     category: "Category",
@@ -80,7 +90,15 @@ const COPY = {
     greeting: "Tus documentos, con el cuidado que merecen.",
     subtitle: "Un espacio privado para revisar y preparar información de salud.",
     newDocument: "Nuevo documento",
-    importText: "Importar archivo de texto",
+    importText: "Importar documento",
+    ocrConfirmTitle: "¿Ejecutar OCR en el dispositivo?",
+    ocrConfirmBody: "La imagen seleccionada se procesará localmente con el motor de reconocimiento del dispositivo. No se subirá ninguna imagen. Revisa el texto extraído para corregir errores.",
+    ocrConfirmAction: "Ejecutar OCR",
+    cancel: "Cancelar",
+    redactionOn: "EN COPIA REDACTADA · TOCA PARA CONSERVAR",
+    redactionOff: "CONSERVADO · TOCA PARA REDACTAR",
+    importHint: "Importa TXT, DOCX, PDF con texto o una imagen para OCR local opcional. Las páginas de PDF escaneados aún no pasan por OCR.",
+    sourceText: "Texto original",
     pasteText: "Pega o escribe el texto",
     sample: "Cargar ejemplo",
     analyze: "Analizar texto",
@@ -104,7 +122,7 @@ const COPY = {
     localBody: "Este prototipo analiza el texto en este dispositivo. No se carga a un servidor de Medmobile. El motor actual usa reglas básicas; no es OpenMed ni una herramienta validada de desidentificación.",
     limitation: "Solo prototipo: no ingreses información real de pacientes.",
     textPlaceholder: "Pega aquí una nota sintética o sin datos sensibles…",
-    importHint: "En este MVP solo se importan archivos .txt. PDF y Word se añadirán más adelante.",
+    
     noFindings: "No se encontraron patrones coincidentes. Esto no significa que el texto esté libre de información personal o médica.",
     noResult: "Añade texto y analiza para ver los resultados aquí.",
     empty: "No hay documento cargado",
@@ -117,7 +135,7 @@ const COPY = {
     continue: "Continuar",
     exportTitle: "Copia redactada",
     exportError: "No se pudo crear el archivo para compartir. Inténtalo de nuevo.",
-    importError: "No se pudo leer el archivo. Selecciona un archivo de texto .txt.",
+    importError: "No se pudo importar el archivo. Verifica el formato, tamaño y disponibilidad del módulo nativo.",
     fileName: "Texto importado",
     noShare: "Compartir no está disponible en este dispositivo.",
     category: "Categoría",
@@ -163,22 +181,44 @@ export default function App() {
     setResult(null);
   };
 
-  const importText = async () => {
+  const loadPickedDocument = async (asset: DocumentPicker.DocumentPickerAsset, runOcr = false) => {
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: "text/plain", copyToCacheDirectory: true, multiple: false });
-      if (picked.canceled || !picked.assets?.[0]) return;
-      const asset = picked.assets[0];
-      if (!asset.name.toLowerCase().endsWith(".txt") && asset.mimeType !== "text/plain") {
-        Alert.alert(t.importError);
-        return;
-      }
-      const text = await FileSystem.readAsStringAsync(asset.uri);
-      setDocumentText(text);
+      const imported = await extractDocumentText(asset.uri, asset.name, asset.mimeType, runOcr);
+      setDocumentText(imported.text);
       setDocumentName(asset.name);
       setResult(null);
       setScreen("workspace");
-    } catch {
-      Alert.alert(t.importError);
+      if (imported.note) Alert.alert(language === "en" ? "Review OCR text" : "Revisa el texto OCR", imported.note);
+    } catch (error) {
+      const message = error instanceof DocumentImportError ? error.message : t.importError;
+      Alert.alert(t.importError, message);
+    }
+  };
+
+  const importText = async () => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["text/plain", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/*"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      if (typeof asset.size === "number" && asset.size > 15 * 1024 * 1024) {
+        Alert.alert(t.importError, language === "en" ? "The maximum import size is 15 MB." : "El tamaño máximo de importación es 15 MB.");
+        return;
+      }
+      const kind = getDocumentKind(asset.name, asset.mimeType);
+      if (kind === "image") {
+        Alert.alert(t.ocrConfirmTitle, t.ocrConfirmBody, [
+          { text: t.cancel, style: "cancel" },
+          { text: t.ocrConfirmAction, onPress: () => { void loadPickedDocument(asset, true); } },
+        ]);
+        return;
+      }
+      await loadPickedDocument(asset);
+    } catch (error) {
+      Alert.alert(t.importError, error instanceof Error ? error.message : undefined);
     }
   };
 
@@ -196,10 +236,19 @@ export default function App() {
       date: new Date().toLocaleString(language === "en" ? "en-US" : "es-PR", { dateStyle: "medium", timeStyle: "short" }),
       piiCount: next.piiCount,
       clinicalCount: next.clinicalCount,
+      sourceText: documentText,
       redactedText: next.redactedText,
       findings: next.findings,
     };
     setHistory((previous) => [item, ...previous].slice(0, 20));
+  };
+
+  const toggleFinding = (findingId: string) => {
+    setResult((current) => {
+      if (!current) return current;
+      const findings = current.findings.map((item) => item.id === findingId ? { ...item, redact: !item.redact } : item);
+      return { ...current, findings, redactedText: applyRedactions(documentText, findings) };
+    });
   };
 
   const shareRedacted = async () => {
@@ -227,7 +276,7 @@ export default function App() {
 
   const showHistoryItem = (item: HistoryItem) => {
     setDocumentName(item.name);
-    setDocumentText(item.redactedText);
+    setDocumentText(item.sourceText);
     setResult({ findings: item.findings, redactedText: item.redactedText, piiCount: item.piiCount, clinicalCount: item.clinicalCount, engine: "local-rules" });
     setScreen("workspace");
   };
@@ -337,11 +386,11 @@ export default function App() {
                   {result.findings.length === 0 ? <Text style={styles.helperText}>{t.noFindings}</Text> : (
                     <View style={styles.findingsCard}>
                       {result.findings.map((item: Finding) => (
-                        <View key={item.id} style={styles.findingRow}>
-                          <View style={[styles.findingDot, ["email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
-                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text></View>
-                          <Text style={styles.findingStatus}>{item.confidence === "high" ? "●" : "○"}</Text>
-                        </View>
+                        <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.redact ? t.redactionOn : t.redactionOff} onPress={() => toggleFinding(item.id)} style={styles.findingRow}>
+                          <View style={[styles.findingDot, ["name", "address", "email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
+                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text><Text style={styles.findingAction}>{item.redact ? t.redactionOn : t.redactionOff}</Text></View>
+                          <Text style={styles.findingStatus}>{item.redact ? "✓" : "＋"}</Text>
+                        </Pressable>
                       ))}
                     </View>
                   )}
@@ -492,7 +541,8 @@ const styles = StyleSheet.create({
   findingCopy: { flex: 1 },
   findingValue: { color: "#2C4055", fontSize: 12, fontWeight: "700" },
   findingCategory: { color: "#8B9AAA", fontSize: 9, letterSpacing: 0.8, marginTop: 3 },
-  findingStatus: { color: "#7A9B9B", fontSize: 12 },
+  findingStatus: { color: "#7A9B9B", fontSize: 15, fontWeight: "800" },
+  findingAction: { color: "#0E8794", fontSize: 8, fontWeight: "800", letterSpacing: 0.35, marginTop: 4 },
   fieldLabel: { color: "#253E55", fontSize: 12, fontWeight: "800", marginBottom: 8 },
   redactedPreview: { backgroundColor: "#F0F5F8", borderRadius: 13, borderWidth: 1, borderColor: "#E0E9EF", padding: 14, color: "#40566B", fontSize: 11, lineHeight: 18, marginBottom: 9 },
   helperText: { color: "#8998A8", fontSize: 10, lineHeight: 15, marginBottom: 13 },
