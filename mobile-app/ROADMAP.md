@@ -9,12 +9,28 @@
 - [x] Local rules preview clearly separated from OpenMed
 - [x] Safety messaging and CI type/dependency checks
 
+## Document Processing 1.0 (in progress)
+
+Goal: a reliable path from a real file to a reviewed, redacted copy, all on the device.
+
+1. [x] PDF and DOCX import: byte-level format detection, 10 MB file limit, DOCX expansion limit, 200-page PDF limit, specific errors for encrypted, corrupt, empty and scanned files
+2. [~] OCR for scanned documents and photographs
+   - [x] Photos from the camera or library, read on the device (Apple Vision on iPhone, Google ML Kit on Android), with a per-use disclosure and the temporary image deleted after reading
+   - [ ] Scanned PDFs. The page renderer evaluated (`react-native-pdf-thumbnail`) never upscales, so pages render near 72 dpi, too low for reliable OCR. Needs a renderer that can output 200–300 dpi, or extraction of the scan's embedded images
+   - [ ] Spanish and other languages: Apple Vision is used with its defaults and has not been set to Spanish yet
+   - [ ] Decide whether Android should bundle the ML Kit model instead of relying on Google Play services
+3. [ ] Document preview and editable extracted text
+4. [ ] More comprehensive PII detection and redaction (tests for every pattern, overlaps, false positives, Unicode)
+5. [ ] Encrypted local storage with a user-controlled retention policy
+
+Steps 1 and 2 (photos) are covered by automated tests with a fake OCR engine and synthetic files, and the Android and iOS JS bundles build. The native OCR engines have **not** been run on a physical iPhone or Android device yet, and OCR accuracy has not been measured. PDF reading uses pdf.js through `unpdf`; confirm it loads and performs acceptably on real devices before relying on it.
+
 ## Next — reliable document handling
 
-- [x] Add regression tests for common PII patterns, false positives, and Unicode text
-- [x] Add DOCX extraction and PDF text extraction adapter with file-size and format validation
-- [x] Add explicit opt-in, on-device OCR for imported image files; scanned-PDF page rasterization remains open
-- [x] Add per-finding redaction review controls and before/after text preview
+- [ ] Add tests for every PII pattern, overlaps, false positives, and Unicode text
+- [x] Add PDF and DOCX extraction with file-size and format validation (see Document Processing 1.0)
+- [ ] Add OCR as an explicit opt-in step with clear local/network processing disclosure
+- [ ] Add editable findings, manual exclusions, and before/after comparison
 - [ ] Add encrypted at-rest document storage and a user-controlled retention policy
 - [ ] Add accessibility review and full Spanish-language QA
 
