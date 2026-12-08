@@ -1,22 +1,15 @@
-# Hyperbros
+# Medmobile
 
-An original side-scrolling platformer in a single HTML file — no build step, no dependencies.
+Documentation and technical evaluation notes for integrating [OpenMed](https://github.com/maziyarpanahi/openmed) into iPhone and Android applications.
 
-Play: open `index.html` in a browser (or serve the folder with any static server).
+**Start here:** [Medmobile guide](Medmobile/README.md) · [iPhone guide](Medmobile/IPHONE.md) · [Android guide](Medmobile/ANDROID.md) · [Safety checklist](Medmobile/SAFETY.md)
 
-## Controls
-| Action | Keyboard | Touch |
-|---|---|---|
-| Move | ← → / A D | ◀ ▶ |
-| Jump (hold for higher) | Space / ↑ / W / Z | ⤒ |
-| Run | Shift / X | R |
-| Start | Enter | tap |
+## Important repository note
 
-## Cast
-- **Hyper** — goggled runner with a trailing yellow scarf.
-- **Hyper Cell** — pink battery from glowing ◆ blocks; makes Hyper tall and able to smash bricks. Taking a hit shrinks you back.
-- **Grumblers** — grumpy purple blobs. Stomp them.
-- **Spikebacks** — red-shelled beetles. Stomp to turn them into a shell, then kick it into other enemies.
-- **Gems** — collect 100 for an extra life.
+The root-level `index.html` is an unrelated legacy **Hyperbros** browser game. It is not the Medmobile application and is not used by the OpenMed guides. The mobile documentation lives in the `Medmobile/` directory. The game has intentionally not been deleted or moved.
 
-Reach the swirling portal at the end of Zone 1 before time runs out. There's a checkpoint halfway.
+## Project status
+
+These files are implementation research and integration guidance, not a finished mobile app. The example Swift and Kotlin snippets have not been compiled in this repository. Before building against OpenMed 4.0, read the upstream [OpenMedKit Support Matrix](https://openmed.life/docs/openmedkit-support-matrix/): iOS runtime paths are experimental at the v4.0 freeze, and Android currently has no supported runtime cells (its listed paths are experimental).
+
+OpenMed processes text locally after required model/tokenizer artifacts are available. Model acquisition can still require network access. Do not use real patient data until the privacy, clinical, licensing, and runtime qualification work in [SAFETY.md](Medmobile/SAFETY.md) is complete.
