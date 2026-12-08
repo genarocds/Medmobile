@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "Medmobile",
+    "slug": "medmobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "scheme": "medmobile",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.genarocds.medmobile"
+    },
+    "android": {
+      "package": "com.genarocds.medmobile",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B172A"
+      }
+    },
+    "plugins": [
+      "expo-document-picker"
+    ]
+  }
+}
