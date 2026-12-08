@@ -15,7 +15,16 @@
       "package": "com.genarocds.medmobile"
     },
     "plugins": [
-      "expo-document-picker"
+      "expo-document-picker",
+      "expo-mlkit-ocr",
+      [
+        "expo-build-properties",
+        {
+          "ios": {
+            "deploymentTarget": "16.0"
+          }
+        }
+      ]
     ]
   }
 }
