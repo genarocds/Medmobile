@@ -12,10 +12,7 @@
       "bundleIdentifier": "com.genarocds.medmobile"
     },
     "android": {
-      "package": "com.genarocds.medmobile",
-      "adaptiveIcon": {
-        "backgroundColor": "#0B172A"
-      }
+      "package": "com.genarocds.medmobile"
     },
     "plugins": [
       "expo-document-picker"
