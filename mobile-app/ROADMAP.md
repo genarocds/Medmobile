@@ -11,10 +11,10 @@
 
 ## Next — reliable document handling
 
-- [ ] Add tests for every PII pattern, overlaps, false positives, and Unicode text
-- [ ] Add PDF and DOCX extraction with file-size and format validation
-- [ ] Add OCR as an explicit opt-in step with clear local/network processing disclosure
-- [ ] Add editable findings, manual exclusions, and before/after comparison
+- [x] Add regression tests for common PII patterns, false positives, and Unicode text
+- [x] Add DOCX extraction and PDF text extraction adapter with file-size and format validation
+- [x] Add explicit opt-in, on-device OCR for imported image files; scanned-PDF page rasterization remains open
+- [x] Add per-finding redaction review controls and before/after text preview
 - [ ] Add encrypted at-rest document storage and a user-controlled retention policy
 - [ ] Add accessibility review and full Spanish-language QA
 
