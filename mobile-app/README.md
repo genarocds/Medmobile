@@ -6,12 +6,9 @@ Cross-platform iOS and Android application built with Expo / React Native.
 
 - English / Spanish interface toggle.
 - Home dashboard and document workspace.
-- Import TXT and DOCX files locally; extract selectable text from PDFs in a native development build.
-- Run explicitly confirmed on-device OCR for imported image files (Apple Vision / Google ML Kit through the native module).
-- Analyze extracted text locally with a transparent demonstration rules engine.
-- Review each finding and choose whether it is included in the redacted text export.
-- Enforce a 15 MB import limit and reject unsupported or unreadable files.
-- Detect a limited set of labelled names and addresses, emails, phones, SSNs, dates of birth, and record IDs, plus selected English/Spanish clinical terms.
+- Import .txt, .pdf (text layer) and .docx files from the device, with size, format and expansion limits.
+- Analyze text locally with a transparent demonstration rules engine.
+- Detect a small set of common identifiers (email, phone, SSN, date of birth, record ID).
 - Preview and share a redacted text file.
 - Keep the current document in app memory only; no account or cloud upload is configured.
 
@@ -19,18 +16,39 @@ Cross-platform iOS and Android application built with Expo / React Native.
 
 The current processor is a **rule-based prototype**, not OpenMed, not a validated de-identification product, and not a diagnostic system. It will miss identifiers and clinical concepts. Do not use it with real patient information or for clinical decisions. The UI labels this limitation. The OpenMed integration is deliberately isolated until the iOS and Android runtime combinations are qualified on real devices.
 
-PDF extraction requires a native development build; it is unavailable in Expo Go. Scanned PDFs with no embedded text are detected and are not sent to a server. OCR currently applies to an image selected by the user, after a separate confirmation; automatic PDF-page rasterization is not included. OCR and PDF native modules have not yet been qualified on physical iOS and Android devices. Encrypted persistent storage, user accounts, sync, and production OpenMed inference remain future work.
+## Document import
+
+- Format is detected from the file's bytes, not its name. Supported: plain text, PDF with a text layer, DOCX.
+- Limits: 10 MB per file, 30 MB of expanded DOCX XML, 200 PDF pages, 1,000,000 characters of text. Anything over a limit is refused, never truncated.
+- DOCX: body, headers, footers, footnotes and endnotes are read. Comments and tracked deletions are **not** read; the app warns when a file has them, because they can hold personal information.
+- Refused with a specific message: password-protected or legacy Office files, damaged files, empty files, unknown formats, and scanned PDFs with no text layer (these need OCR, which is not built yet).
+- Import runs on the device. Errors never include file names or contents.
+- PDF reading uses pdf.js via `unpdf`. It is tested in Node and bundles for Android and iOS, but has not been run on physical devices.
+
+Run the tests with `npm test`.
+
+## Photo OCR (on device)
+
+- "Scan with camera" and "Read a photo" read text from an image on the phone. iPhone uses Apple Vision. Android uses Google ML Kit.
+- Nothing is uploaded. The picker's temporary copy of the image is deleted as soon as it has been read. The app asks for a confirmation before each read and tells you what runs where.
+- **Android model download:** the ML Kit text model is delivered by Google Play services, not bundled in the app. The app asks Play services to fetch it at install time (an Android manifest hint added by `plugins/withMlKitOcrPredownload.js`), but if that has not happened yet, the first read needs an internet connection. Phones without Google Play services cannot use OCR.
+- **Needs a development build.** The OCR module is native code, so it does not run in Expo Go. In Expo Go the buttons explain that OCR is unavailable and the rest of the app works. Build with `npx expo prebuild` then `npx expo run:ios` (Mac) or `npx expo run:android`.
+- Recognized text opens in the editable workspace with a reminder to check it. OCR makes mistakes, especially with handwriting, poor light and small print.
+- **Not supported yet:** scanned PDFs, and tuning for Spanish on iPhone.
+- The generated Android manifest still contains the `INTERNET` permission that Expo adds by default. That is separate from OCR, which runs locally.
+- Not yet run on physical devices; accuracy has not been measured.
+
+Image OCR, encrypted persistent storage, user accounts, sync, and production OpenMed inference are planned follow-up work and are not implemented.
 
 ## Run locally
 
-Requirements: Node.js LTS (use the version required by the current Expo SDK), npm, and Expo Go or native iOS / Android development tooling.
+Requirements: Node.js LTS (use the version required by the current Expo SDK), npm, and Expo Go or native iOS / Android development tooling. Photo OCR needs a development build (see below), not Expo Go.
 
 ```bash
 cd mobile-app
 npm install
 npx expo install --check
 npm run typecheck
-npm test
 npx expo start
 ```
 
@@ -39,9 +57,10 @@ Scan the QR code with Expo Go, or press `a` / `i` when the matching native toolc
 ## Project structure
 
 - `App.tsx` — MVP screens, navigation, import/export, language toggle.
-- `src/processing/engine.ts` — isolated local demonstration processor and redaction review decisions.
-- `src/documents/extract.ts` — local TXT/PDF/DOCX/image import pipeline.
-- `src/documents/docx.ts` — bounded DOCX text extraction.
+- `src/documents/` — file validation and text extraction (txt, PDF, DOCX) with tests.
+- `src/ocr/` — on-device OCR adapter (fails closed, content-free errors) with tests.
+- `plugins/` — Expo config plugin for the Android OCR model hint.
+- `src/processing/engine.ts` — isolated local demonstration processor.
 - `app.json` — iOS and Android app identity and Expo configuration.
 
 ## OpenMed integration plan
