@@ -20,6 +20,7 @@ export type ProcessingResult = {
 type Pattern = {
   category: FindingCategory;
   expression: RegExp;
+  capture?: number;
 };
 
 const PII_PATTERNS: Pattern[] = [
@@ -63,7 +64,9 @@ export function analyzeLocally(input: string): ProcessingResult {
     pattern.expression.lastIndex = 0;
     for (const match of input.matchAll(pattern.expression)) {
       if (match.index === undefined) continue;
-      candidates.push(makeFinding(pattern.category, match[0], match.index, match.index + match[0].length, sequence++));
+      const value = pattern.capture ? match[pattern.capture] : match[0];
+      const start = match.index + (pattern.capture ? match[0].indexOf(value) : 0);
+      candidates.push(makeFinding(pattern.category, value, start, start + value.length, sequence++));
     }
   }
 
