@@ -4,24 +4,26 @@ Source: OpenMed docs "OpenMedKit (Swift Package)", "CoreML Export", and the repo
 (https://openmed.life/docs/swift-openmedkit/ and https://openmed.life/docs/coreml-export/).
 Code below is taken from those docs. It has not been compiled in this project yet.
 
+> **Support qualification:** The upstream [v4.0 OpenMedKit Support Matrix](https://openmed.life/docs/openmedkit-support-matrix/) lists iOS MLX and CoreML runtime cells as **experimental**, not supported. It reports no real-device qualification or signed release evidence at the v4.0 freeze. The only supported Swift runtime cell shown there is MLX on Apple Silicon macOS. Treat the iPhone instructions below as prototype/integration guidance, not a production compatibility guarantee. Re-check the matrix and test on the exact iPhone/iOS/model combination before release.
+
 ## 1. Requirements
 
 | Item | Requirement |
 | --- | --- |
 | iOS | 17+ (also macOS 14+, watchOS 10+, visionOS 1+) |
 | Xcode | 26.4+ (Swift 6.3 toolchain). Required even for CoreML-only apps, because SwiftPM resolves the full graph. |
-| MLX backend | **Real iPhone or iPad only**, or an Apple Silicon Mac. |
-| CoreML backend | Works on a real device and the iOS Simulator. |
-| Watch / Vision Pro | CoreML only, INT8 "Nano" artifacts, `PlatformModel` API. |
+| MLX backend | Real iPhone or iPad only, or an Apple Silicon Mac; iOS MLX remains experimental in the v4.0 support matrix. |
+| CoreML backend | Works on a real device and the iOS Simulator; iOS CoreML remains experimental in the v4.0 support matrix. |
+| Watch / Vision Pro | CoreML only, INT8 "Nano" artifacts, `PlatformModel` API; verify the corresponding experimental status and device limits. |
 
-The **iOS Simulator is not a valid target for MLX.** Use CoreML if you need the Simulator.
+The iOS Simulator is not a valid target for MLX. Use CoreML if you need the Simulator. A successful simulator build is not evidence of real-device runtime qualification.
 
 ## 2. Backend choice
 
 | Backend | When to use | Model delivery |
 | --- | --- | --- |
-| **MLX** | Modern app on a real iPhone/iPad; download models at runtime | `OpenMedModelStore.downloadMLXModel(repoID:)` into the app cache |
-| **CoreML** | Simulator support, fully bundled model, or older OS paths | Ship `.mlpackage`/`.mlmodelc` + `id2label.json` + tokenizer files in the app bundle |
+| **MLX** | Prototype on a real iPhone/iPad; download models at runtime | `OpenMedModelStore.downloadMLXModel(repoID:)` into the app cache |
+| **CoreML** | Prototype with Simulator support or a fully bundled model | Ship `.mlpackage`/`.mlmodelc` + `id2label.json` + tokenizer files in the app bundle |
 
 Supported MLX model families include `bert`, `distilbert`, `roberta`, `xlm-roberta`, `electra`,
 `deberta-v2` (GLiNER-family is experimental), `openai-privacy-filter`, and DeepGrove `maple` causal LMs
@@ -208,7 +210,6 @@ let runtime = OpenMedRuntime(
 
 let task = Task { try await runtime.deidentify(note, policy: Policy.defaultName) }
 // task.cancel() throws OpenMedRuntimeError.cancelled and returns no partial output
-
 do {
     let entities = try await runtime.extractPII(note)
 } catch let error as OpenMedRuntimeError {
@@ -237,12 +238,13 @@ await runtime.shutdown()
 
 1. Xcode 26.4+ installed; target iOS 17+.
 2. Add the package; the build resolves `mlx-swift` 0.32.3 (large).
-3. Run on a **real iPhone** for MLX. Use CoreML for Simulator tests.
+3. Run on a real iPhone for MLX. Use CoreML for Simulator tests.
 4. Test with synthetic notes only (no real PHI in test data, screenshots, or logs).
 5. Confirm the first-run model download size and show progress; test offline mode after caching.
 6. Check cache deletion and storage use in Settings.
 7. Test cancellation mid-run and app backgrounding.
 8. Run a Release build; confirm no PHI is logged.
+9. Record device, OS, model revision, runtime, latency, memory use, and test results; do not claim support based on compilation alone.
 
 ## 9. Gotchas
 
