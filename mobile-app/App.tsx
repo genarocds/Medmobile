@@ -1,0 +1,521 @@
+import React, { useMemo, useState } from "react";
+import {
+  Alert,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import * as DocumentPicker from "expo-document-picker";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Sharing from "expo-sharing";
+import { analyzeLocally, Finding, ProcessingResult } from "./src/processing/engine";
+
+type Screen = "home" | "workspace" | "history" | "settings";
+type Language = "en" | "es";
+type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string };
+
+const COPY = {
+  en: {
+    greeting: "Your documents, handled with care.",
+    subtitle: "A private workspace for reviewing and preparing health information.",
+    newDocument: "New document",
+    importText: "Import a text file",
+    pasteText: "Paste or type text",
+    sample: "Load sample",
+    analyze: "Analyze text",
+    analyzing: "Analyzing…",
+    result: "Review results",
+    redacted: "Redacted preview",
+    findings: "Findings",
+    identifiers: "Identifiers",
+    clinical: "Clinical terms",
+    share: "Share redacted copy",
+    clear: "Clear workspace",
+    home: "Home",
+    workspace: "Workspace",
+    history: "History",
+    settings: "Settings",
+    recent: "Recent work",
+    noHistory: "Your processed documents will appear here.",
+    language: "Language",
+    privacy: "Privacy & safety",
+    local: "Local preview",
+    localBody: "This prototype analyzes text on this device. Nothing is uploaded to a Medmobile server. The current rules engine is not OpenMed and is not a validated de-identification tool.",
+    limitation: "Prototype only — do not enter real patient information.",
+    textPlaceholder: "Paste a synthetic or non-sensitive note here…",
+    importHint: "For this MVP, import .txt files only. PDF and Word support comes later.",
+    noFindings: "No matching patterns found. This does not mean the text is free of personal or medical information.",
+    noResult: "Add text and run an analysis to see a review here.",
+    empty: "No document loaded",
+    ready: "Ready for review",
+    basicEngine: "Basic local rules",
+    notOpenMed: "Not OpenMed AI",
+    source: "Source document",
+    processed: "Processed",
+    all: "All",
+    continue: "Continue",
+    exportTitle: "Redacted copy",
+    exportError: "Could not create the shareable file. Please try again.",
+    importError: "Could not read this file. Please choose a plain-text .txt file.",
+    fileName: "Imported text",
+    noShare: "Sharing is not available on this device.",
+    category: "Category",
+    detected: "Detected text",
+    reviewNote: "Clinical terms are suggestions and must be checked by a qualified professional.",
+    appName: "Medmobile",
+    version: "MVP preview · 0.1.0",
+    audience: "Designed for patients, care teams, clinics and researchers.",
+    start: "Start a review",
+    seeAll: "View all",
+    welcomeTitle: "A clearer way to work with health documents",
+    welcomeBody: "Bring in text, review detected information and prepare a redacted copy — with transparent limitations.",
+  },
+  es: {
+    greeting: "Tus documentos, con el cuidado que merecen.",
+    subtitle: "Un espacio privado para revisar y preparar información de salud.",
+    newDocument: "Nuevo documento",
+    importText: "Importar archivo de texto",
+    pasteText: "Pega o escribe el texto",
+    sample: "Cargar ejemplo",
+    analyze: "Analizar texto",
+    analyzing: "Analizando…",
+    result: "Revisar resultados",
+    redacted: "Vista del texto redactado",
+    findings: "Hallazgos",
+    identifiers: "Identificadores",
+    clinical: "Términos clínicos",
+    share: "Compartir copia redactada",
+    clear: "Limpiar espacio",
+    home: "Inicio",
+    workspace: "Documento",
+    history: "Historial",
+    settings: "Ajustes",
+    recent: "Actividad reciente",
+    noHistory: "Tus documentos procesados aparecerán aquí.",
+    language: "Idioma",
+    privacy: "Privacidad y seguridad",
+    local: "Vista local",
+    localBody: "Este prototipo analiza el texto en este dispositivo. No se carga a un servidor de Medmobile. El motor actual usa reglas básicas; no es OpenMed ni una herramienta validada de desidentificación.",
+    limitation: "Solo prototipo: no ingreses información real de pacientes.",
+    textPlaceholder: "Pega aquí una nota sintética o sin datos sensibles…",
+    importHint: "En este MVP solo se importan archivos .txt. PDF y Word se añadirán más adelante.",
+    noFindings: "No se encontraron patrones coincidentes. Esto no significa que el texto esté libre de información personal o médica.",
+    noResult: "Añade texto y analiza para ver los resultados aquí.",
+    empty: "No hay documento cargado",
+    ready: "Listo para revisar",
+    basicEngine: "Reglas locales básicas",
+    notOpenMed: "No es OpenMed AI",
+    source: "Documento original",
+    processed: "Procesado",
+    all: "Todos",
+    continue: "Continuar",
+    exportTitle: "Copia redactada",
+    exportError: "No se pudo crear el archivo para compartir. Inténtalo de nuevo.",
+    importError: "No se pudo leer el archivo. Selecciona un archivo de texto .txt.",
+    fileName: "Texto importado",
+    noShare: "Compartir no está disponible en este dispositivo.",
+    category: "Categoría",
+    detected: "Texto detectado",
+    reviewNote: "Los términos clínicos son sugerencias y deben ser verificados por un profesional cualificado.",
+    appName: "Medmobile",
+    version: "Vista MVP · 0.1.0",
+    audience: "Diseñada para pacientes, equipos de cuidado, clínicas e investigadores.",
+    start: "Comenzar revisión",
+    seeAll: "Ver todo",
+    welcomeTitle: "Una forma más clara de trabajar con documentos de salud",
+    welcomeBody: "Importa texto, revisa la información detectada y prepara una copia redactada, con limitaciones transparentes.",
+  },
+} as const;
+
+const SAMPLE = "Patient: Maria Example\nDOB: 02/14/1980\nEmail: maria.example@example.test\nPhone: (787) 555-0142\nMRN: MRN-12345678\nHistory: Patient has hypertension and takes lisinopril 10 mg daily. Follow-up in 30 days.";
+
+function ActionButton({ label, onPress, secondary = false, disabled = false }: { label: string; onPress: () => void; secondary?: boolean; disabled?: boolean }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({ pressed }) => [styles.actionButton, secondary && styles.secondaryButton, disabled && styles.disabledButton, pressed && !disabled && styles.pressed]}>
+      <Text style={[styles.actionButtonText, secondary && styles.secondaryButtonText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function SectionTitle({ children, trailing }: { children: string; trailing?: string }) {
+  return <View style={styles.sectionTitleRow}><Text style={styles.sectionTitle}>{children}</Text>{trailing ? <Text style={styles.sectionTrailing}>{trailing}</Text> : null}</View>;
+}
+
+export default function App() {
+  const [screen, setScreen] = useState<Screen>("home");
+  const [language, setLanguage] = useState<Language>("en");
+  const [documentText, setDocumentText] = useState("");
+  const [documentName, setDocumentName] = useState("");
+  const [result, setResult] = useState<ProcessingResult | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const t = COPY[language];
+
+  const piiFindings = useMemo(() => result?.findings.filter((item) => ["email", "phone", "ssn", "date", "record"].includes(item.category)) ?? [], [result]);
+  const clinicalFindings = useMemo(() => result?.findings.filter((item) => ["condition", "medication", "dosage"].includes(item.category)) ?? [], [result]);
+
+  const openWorkspace = () => setScreen("workspace");
+  const clearWorkspace = () => {
+    setDocumentText("");
+    setDocumentName("");
+    setResult(null);
+  };
+
+  const importText = async () => {
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({ type: "text/plain", copyToCacheDirectory: true, multiple: false });
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      if (!asset.name.toLowerCase().endsWith(".txt") && asset.mimeType !== "text/plain") {
+        Alert.alert(t.importError);
+        return;
+      }
+      const text = await FileSystem.readAsStringAsync(asset.uri);
+      setDocumentText(text);
+      setDocumentName(asset.name);
+      setResult(null);
+      setScreen("workspace");
+    } catch {
+      Alert.alert(t.importError);
+    }
+  };
+
+  const runAnalysis = () => {
+    if (!documentText.trim()) {
+      Alert.alert(language === "en" ? "Add text first" : "Añade texto primero", t.textPlaceholder);
+      return;
+    }
+    setIsAnalyzing(true);
+    // Keep this synchronous local preview clearly separate from a future OpenMed runtime.
+    const next = analyzeLocally(documentText);
+    setResult(next);
+    const item: HistoryItem = {
+      id: `${Date.now()}`,
+      name: documentName || (language === "en" ? "Untitled note" : "Nota sin título"),
+      date: new Date().toLocaleString(language === "en" ? "en-US" : "es-PR", { dateStyle: "medium", timeStyle: "short" }),
+      piiCount: next.piiCount,
+      clinicalCount: next.clinicalCount,
+      redactedText: next.redactedText,
+    };
+    setHistory((previous) => [item, ...previous].slice(0, 20));
+    setIsAnalyzing(false);
+  };
+
+  const shareRedacted = async () => {
+    if (!result) return;
+    try {
+      if (!(await Sharing.isAvailableAsync())) {
+        Alert.alert(t.noShare);
+        return;
+      }
+      const uri = `${FileSystem.cacheDirectory ?? ""}medmobile-redacted-${Date.now()}.txt`;
+      await FileSystem.writeAsStringAsync(uri, result.redactedText, { encoding: FileSystem.EncodingType.UTF8 });
+      await Sharing.shareAsync(uri, { mimeType: "text/plain", dialogTitle: t.exportTitle });
+    } catch {
+      Alert.alert(t.exportError);
+    }
+  };
+
+  const loadSample = () => {
+    setDocumentText(SAMPLE);
+    setDocumentName(language === "en" ? "Sample synthetic note.txt" : "Ejemplo sintético.txt");
+    setResult(null);
+    setScreen("workspace");
+  };
+
+  const showHistoryItem = (item: HistoryItem) => {
+    setDocumentName(item.name);
+    setDocumentText(item.redactedText);
+    setResult(analyzeLocally(item.redactedText));
+    setScreen("workspace");
+  };
+
+  const navItems: Array<{ id: Screen; label: string; glyph: string }> = [
+    { id: "home", label: t.home, glyph: "⌂" },
+    { id: "workspace", label: t.workspace, glyph: "▤" },
+    { id: "history", label: t.history, glyph: "◷" },
+    { id: "settings", label: t.settings, glyph: "⚙" },
+  ];
+
+  return (
+    <SafeAreaView style={styles.safeArea}>
+      <StatusBar barStyle="dark-content" backgroundColor="#F5F8FC" />
+      <View style={styles.appShell}>
+        <View style={styles.topBar}>
+          <View style={styles.brandMark}><Text style={styles.brandMarkText}>M</Text></View>
+          <View style={styles.brandCopy}>
+            <Text style={styles.brandName}>Medmobile</Text>
+            <Text style={styles.brandTag}>HEALTH DOCUMENT WORKSPACE</Text>
+          </View>
+          <Pressable onPress={() => setLanguage(language === "en" ? "es" : "en")} style={styles.languagePill} accessibilityLabel={t.language}>
+            <Text style={styles.languageText}>{language.toUpperCase()}</Text>
+          </Pressable>
+        </View>
+
+        <ScrollView style={styles.content} contentContainerStyle={styles.contentContainer} keyboardShouldPersistTaps="handled">
+          {screen === "home" && (
+            <>
+              <View style={styles.hero}>
+                <Text style={styles.eyebrow}>MEDMOBILE · MVP</Text>
+                <Text style={styles.heroTitle}>{t.welcomeTitle}</Text>
+                <Text style={styles.heroBody}>{t.welcomeBody}</Text>
+                <View style={styles.heroActions}>
+                  <ActionButton label={t.start} onPress={openWorkspace} />
+                  <ActionButton label={t.importText} onPress={importText} secondary />
+                </View>
+                <View style={styles.heroFooter}><View style={styles.statusDot} /><Text style={styles.heroFooterText}>{t.local} · {t.basicEngine}</Text></View>
+              </View>
+
+              <SectionTitle>{t.newDocument}</SectionTitle>
+              <View style={styles.quickGrid}>
+                <Pressable style={styles.quickCard} onPress={openWorkspace}>
+                  <Text style={styles.quickGlyph}>✎</Text>
+                  <Text style={styles.quickTitle}>{t.pasteText}</Text>
+                  <Text style={styles.quickDescription}>{language === "en" ? "Start with a blank workspace" : "Comienza con un espacio en blanco"}</Text>
+                </Pressable>
+                <Pressable style={styles.quickCard} onPress={loadSample}>
+                  <Text style={styles.quickGlyph}>▧</Text>
+                  <Text style={styles.quickTitle}>{t.sample}</Text>
+                  <Text style={styles.quickDescription}>{language === "en" ? "Try synthetic sample data" : "Prueba con datos sintéticos"}</Text>
+                </Pressable>
+              </View>
+
+              <SectionTitle trailing={history.length ? t.seeAll : undefined}>{t.recent}</SectionTitle>
+              {history.length === 0 ? (
+                <View style={styles.emptyCard}><Text style={styles.emptyIcon}>◷</Text><Text style={styles.emptyTitle}>{t.noHistory}</Text></View>
+              ) : history.slice(0, 3).map((item) => (
+                <Pressable key={item.id} style={styles.historyRow} onPress={() => showHistoryItem(item)}>
+                  <View style={styles.fileIcon}><Text>TXT</Text></View>
+                  <View style={styles.historyCopy}><Text style={styles.historyName} numberOfLines={1}>{item.name}</Text><Text style={styles.historyDate}>{item.date}</Text></View>
+                  <Text style={styles.historyCount}>{item.piiCount} PII</Text>
+                </Pressable>
+              ))}
+              <View style={styles.audienceNote}><Text style={styles.audienceIcon}>✦</Text><Text style={styles.audienceText}>{t.audience}</Text></View>
+            </>
+          )}
+
+          {screen === "workspace" && (
+            <>
+              <Text style={styles.pageEyebrow}>{t.workspace.toUpperCase()}</Text>
+              <Text style={styles.pageTitle}>{t.newDocument}</Text>
+              <Text style={styles.pageSubtitle}>{t.importHint}</Text>
+              <View style={styles.documentHeader}>
+                <View style={styles.documentBadge}><Text style={styles.documentBadgeText}>TXT</Text></View>
+                <View style={styles.documentHeaderCopy}><Text style={styles.documentTitle}>{documentName || t.empty}</Text><Text style={styles.documentSubtitle}>{documentText.length.toLocaleString()} {language === "en" ? "characters" : "caracteres"}</Text></View>
+                <Pressable onPress={clearWorkspace} accessibilityLabel={t.clear}><Text style={styles.clearIcon}>×</Text></Pressable>
+              </View>
+              <TextInput
+                accessibilityLabel={t.pasteText}
+                multiline
+                value={documentText}
+                onChangeText={(value) => { setDocumentText(value); setResult(null); }}
+                placeholder={t.textPlaceholder}
+                placeholderTextColor="#94A3B8"
+                textAlignVertical="top"
+                style={styles.documentInput}
+              />
+              <View style={styles.inlineActions}>
+                <ActionButton label={t.importText} onPress={importText} secondary />
+                <ActionButton label={t.sample} onPress={loadSample} secondary />
+              </View>
+              <ActionButton label={isAnalyzing ? t.analyzing : t.analyze} onPress={runAnalysis} disabled={isAnalyzing || !documentText.trim()} />
+              <View style={styles.engineNotice}>
+                <Text style={styles.noticeIcon}>ⓘ</Text>
+                <View style={styles.noticeCopy}><Text style={styles.noticeTitle}>{t.basicEngine} · {t.notOpenMed}</Text><Text style={styles.noticeBody}>{t.localBody}</Text></View>
+              </View>
+
+              <SectionTitle>{t.result}</SectionTitle>
+              {result ? (
+                <>
+                  <View style={styles.metricGrid}>
+                    <View style={styles.metricCard}><Text style={styles.metricNumber}>{result.piiCount}</Text><Text style={styles.metricLabel}>{t.identifiers}</Text></View>
+                    <View style={styles.metricCard}><Text style={styles.metricNumber}>{result.clinicalCount}</Text><Text style={styles.metricLabel}>{t.clinical}</Text></View>
+                    <View style={styles.metricCard}><Text style={styles.metricNumber}>{result.findings.length}</Text><Text style={styles.metricLabel}>{t.findings}</Text></View>
+                  </View>
+                  {result.findings.length === 0 ? <Text style={styles.helperText}>{t.noFindings}</Text> : (
+                    <View style={styles.findingsCard}>
+                      {result.findings.map((item: Finding) => (
+                        <View key={item.id} style={styles.findingRow}>
+                          <View style={[styles.findingDot, ["email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
+                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text></View>
+                          <Text style={styles.findingStatus}>{item.confidence === "high" ? "●" : "○"}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  <Text style={styles.fieldLabel}>{t.redacted}</Text>
+                  <Text selectable style={styles.redactedPreview}>{result.redactedText}</Text>
+                  <Text style={styles.helperText}>{t.reviewNote}</Text>
+                  <ActionButton label={t.share} onPress={shareRedacted} />
+                </>
+              ) : <View style={styles.emptyCard}><Text style={styles.emptyIcon}>⌕</Text><Text style={styles.emptyTitle}>{t.noResult}</Text></View>}
+            </>
+          )}
+
+          {screen === "history" && (
+            <>
+              <Text style={styles.pageEyebrow}>{t.history.toUpperCase()}</Text>
+              <Text style={styles.pageTitle}>{t.recent}</Text>
+              <Text style={styles.pageSubtitle}>{language === "en" ? "Recent items stay in memory only during this session." : "Los elementos recientes permanecen en memoria solo durante esta sesión."}</Text>
+              {history.length === 0 ? <View style={styles.emptyCard}><Text style={styles.emptyIcon}>◷</Text><Text style={styles.emptyTitle}>{t.noHistory}</Text><ActionButton label={t.start} onPress={openWorkspace} /></View> : history.map((item) => (
+                <Pressable key={item.id} style={styles.historyRowLarge} onPress={() => showHistoryItem(item)}>
+                  <View style={styles.fileIcon}><Text>TXT</Text></View>
+                  <View style={styles.historyCopy}><Text style={styles.historyName}>{item.name}</Text><Text style={styles.historyDate}>{item.date}</Text><Text style={styles.historyMeta}>{item.piiCount} {t.identifiers.toLowerCase()} · {item.clinicalCount} {t.clinical.toLowerCase()}</Text></View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              ))}
+              <ActionButton label={t.clear} onPress={() => { setHistory([]); clearWorkspace(); }} secondary disabled={history.length === 0} />
+            </>
+          )}
+
+          {screen === "settings" && (
+            <>
+              <Text style={styles.pageEyebrow}>{t.settings.toUpperCase()}</Text>
+              <Text style={styles.pageTitle}>{t.privacy}</Text>
+              <View style={styles.settingsCard}>
+                <Text style={styles.settingsTitle}>{t.language}</Text>
+                <View style={styles.languageOptions}>
+                  <Pressable onPress={() => setLanguage("en")} style={[styles.languageOption, language === "en" && styles.languageOptionActive]}><Text style={[styles.languageOptionText, language === "en" && styles.languageOptionTextActive]}>English</Text></Pressable>
+                  <Pressable onPress={() => setLanguage("es")} style={[styles.languageOption, language === "es" && styles.languageOptionActive]}><Text style={[styles.languageOptionText, language === "es" && styles.languageOptionTextActive]}>Español</Text></Pressable>
+                </View>
+              </View>
+              <View style={styles.settingsCard}>
+                <View style={styles.settingIcon}><Text>⌂</Text></View>
+                <Text style={styles.settingsTitle}>{t.local}</Text>
+                <Text style={styles.settingsBody}>{t.localBody}</Text>
+              </View>
+              <View style={styles.warningCard}>
+                <Text style={styles.warningTitle}>⚠ {t.limitation}</Text>
+                <Text style={styles.settingsBody}>{language === "en" ? "This preview does not provide medical advice, diagnosis, or treatment. Results can be incomplete or incorrect. Do not use it to make patient-care decisions." : "Esta vista no ofrece consejos médicos, diagnósticos ni tratamientos. Los resultados pueden ser incompletos o incorrectos. No la uses para tomar decisiones de atención al paciente."}</Text>
+              </View>
+              <View style={styles.settingsCard}>
+                <Text style={styles.settingsTitle}>{t.appName}</Text>
+                <Text style={styles.settingsBody}>{t.version}</Text>
+                <Text style={styles.settingsBody}>iOS · Android · Expo / React Native</Text>
+              </View>
+            </>
+          )}
+        </ScrollView>
+
+        <View style={styles.bottomNav}>
+          {navItems.map((item) => (
+            <Pressable key={item.id} onPress={() => setScreen(item.id)} style={styles.navItem} accessibilityRole="button" accessibilityState={{ selected: screen === item.id }}>
+              <Text style={[styles.navGlyph, screen === item.id && styles.navGlyphActive]}>{item.glyph}</Text>
+              <Text style={[styles.navLabel, screen === item.id && styles.navLabelActive]}>{item.label}</Text>
+              {screen === item.id ? <View style={styles.navIndicator} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1, backgroundColor: "#F5F8FC" },
+  appShell: { flex: 1, backgroundColor: "#F5F8FC" },
+  topBar: { height: 68, paddingHorizontal: 20, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, borderBottomColor: "#E8EEF5", backgroundColor: "#FFFFFF" },
+  brandMark: { width: 38, height: 38, borderRadius: 12, backgroundColor: "#0E7490", alignItems: "center", justifyContent: "center" },
+  brandMarkText: { color: "#FFFFFF", fontSize: 21, fontWeight: "800" },
+  brandCopy: { marginLeft: 10, flex: 1 },
+  brandName: { fontSize: 17, fontWeight: "800", color: "#12243A", letterSpacing: -0.4 },
+  brandTag: { fontSize: 8, fontWeight: "700", color: "#7B8BA0", letterSpacing: 1.2, marginTop: 2 },
+  languagePill: { borderWidth: 1, borderColor: "#DCE5EF", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
+  languageText: { color: "#31506C", fontSize: 11, fontWeight: "800" },
+  content: { flex: 1 },
+  contentContainer: { padding: 20, paddingBottom: 32 },
+  hero: { backgroundColor: "#10283F", borderRadius: 24, padding: 22, marginBottom: 26, overflow: "hidden" },
+  eyebrow: { color: "#6EE7D8", fontSize: 10, fontWeight: "800", letterSpacing: 1.6, marginBottom: 14 },
+  heroTitle: { color: "#FFFFFF", fontSize: 28, lineHeight: 34, fontWeight: "800", letterSpacing: -0.8 },
+  heroBody: { color: "#C1D3E2", fontSize: 13, lineHeight: 20, marginTop: 10, maxWidth: 310 },
+  heroActions: { marginTop: 20, gap: 9 },
+  actionButton: { backgroundColor: "#0E8794", borderRadius: 13, minHeight: 48, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  actionButtonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 13 },
+  secondaryButton: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#DCE5EF" },
+  secondaryButtonText: { color: "#25445E" },
+  disabledButton: { opacity: 0.45 },
+  pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
+  heroFooter: { flexDirection: "row", alignItems: "center", marginTop: 18, gap: 7 },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#6EE7D8" },
+  heroFooterText: { color: "#AFC4D6", fontSize: 10, fontWeight: "600" },
+  sectionTitleRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 3, marginBottom: 12 },
+  sectionTitle: { fontSize: 16, color: "#152B41", fontWeight: "800", letterSpacing: -0.3 },
+  sectionTrailing: { color: "#0E8794", fontSize: 11, fontWeight: "700" },
+  quickGrid: { flexDirection: "row", gap: 10, marginBottom: 25 },
+  quickCard: { flex: 1, minHeight: 142, backgroundColor: "#FFFFFF", borderRadius: 17, borderWidth: 1, borderColor: "#E5ECF3", padding: 14 },
+  quickGlyph: { color: "#0E8794", fontSize: 22, marginBottom: 12 },
+  quickTitle: { color: "#1D344A", fontSize: 13, fontWeight: "800", lineHeight: 18 },
+  quickDescription: { color: "#7B8BA0", fontSize: 10, lineHeight: 15, marginTop: 5 },
+  emptyCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5ECF3", borderRadius: 17, padding: 22, alignItems: "center", marginBottom: 20, gap: 10 },
+  emptyIcon: { fontSize: 27, color: "#91A5B8" },
+  emptyTitle: { color: "#718398", fontSize: 12, textAlign: "center", lineHeight: 19 },
+  historyRow: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 14, borderWidth: 1, borderColor: "#E5ECF3", padding: 12, marginBottom: 8 },
+  historyRowLarge: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E5ECF3", padding: 14, marginBottom: 9 },
+  fileIcon: { width: 38, height: 42, borderRadius: 9, backgroundColor: "#E6F4F4", alignItems: "center", justifyContent: "center" },
+  fileIconText: { color: "#0E8794", fontSize: 9, fontWeight: "900" },
+  historyCopy: { flex: 1, marginLeft: 11 },
+  historyName: { color: "#243B52", fontSize: 12, fontWeight: "700" },
+  historyDate: { color: "#93A1B1", fontSize: 10, marginTop: 4 },
+  historyCount: { color: "#0E8794", fontSize: 10, fontWeight: "800" },
+  historyMeta: { color: "#8394A6", fontSize: 10, marginTop: 5 },
+  audienceNote: { flexDirection: "row", alignItems: "center", gap: 9, marginTop: 22, paddingHorizontal: 4 },
+  audienceIcon: { color: "#0E8794", fontSize: 17 },
+  audienceText: { flex: 1, color: "#8090A1", fontSize: 10, lineHeight: 15 },
+  pageEyebrow: { color: "#0E8794", fontSize: 10, fontWeight: "800", letterSpacing: 1.5, marginTop: 5 },
+  pageTitle: { color: "#142B42", fontSize: 27, fontWeight: "800", letterSpacing: -0.8, marginTop: 7 },
+  pageSubtitle: { color: "#7D8DA0", fontSize: 12, lineHeight: 18, marginTop: 6, marginBottom: 18 },
+  documentHeader: { flexDirection: "row", alignItems: "center", backgroundColor: "#FFFFFF", borderTopLeftRadius: 15, borderTopRightRadius: 15, borderWidth: 1, borderColor: "#E3EAF2", padding: 12 },
+  documentBadge: { backgroundColor: "#E6F4F4", width: 38, height: 38, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  documentBadgeText: { color: "#0E8794", fontSize: 10, fontWeight: "900" },
+  documentHeaderCopy: { flex: 1, marginLeft: 10 },
+  documentTitle: { color: "#243B52", fontSize: 12, fontWeight: "700" },
+  documentSubtitle: { color: "#91A0B0", fontSize: 10, marginTop: 3 },
+  clearIcon: { color: "#8B9BAA", fontSize: 24, paddingHorizontal: 5 },
+  documentInput: { minHeight: 190, maxHeight: 300, backgroundColor: "#FFFFFF", borderColor: "#E3EAF2", borderWidth: 1, borderTopWidth: 0, borderBottomLeftRadius: 15, borderBottomRightRadius: 15, padding: 15, color: "#243B52", fontSize: 13, lineHeight: 21, marginBottom: 11 },
+  inlineActions: { flexDirection: "row", gap: 9, marginBottom: 11 },
+  engineNotice: { flexDirection: "row", backgroundColor: "#EDF7F8", borderColor: "#D6ECEE", borderWidth: 1, borderRadius: 14, padding: 13, marginTop: 13, marginBottom: 24, gap: 9 },
+  noticeIcon: { color: "#0E8794", fontSize: 17 },
+  noticeCopy: { flex: 1 },
+  noticeTitle: { color: "#22556A", fontSize: 11, fontWeight: "800" },
+  noticeBody: { color: "#58798A", fontSize: 10, lineHeight: 15, marginTop: 4 },
+  metricGrid: { flexDirection: "row", gap: 8, marginBottom: 13 },
+  metricCard: { flex: 1, backgroundColor: "#FFFFFF", borderRadius: 14, borderWidth: 1, borderColor: "#E5ECF3", padding: 13 },
+  metricNumber: { color: "#0E8794", fontSize: 23, fontWeight: "800" },
+  metricLabel: { color: "#8191A2", fontSize: 9, fontWeight: "700", marginTop: 4 },
+  findingsCard: { backgroundColor: "#FFFFFF", borderRadius: 15, borderWidth: 1, borderColor: "#E5ECF3", paddingHorizontal: 13, marginBottom: 17 },
+  findingRow: { flexDirection: "row", alignItems: "center", paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: "#F0F3F7" },
+  findingDot: { width: 8, height: 8, borderRadius: 4, marginRight: 10 },
+  piiDot: { backgroundColor: "#D97757" },
+  clinicalDot: { backgroundColor: "#3986B5" },
+  findingCopy: { flex: 1 },
+  findingValue: { color: "#2C4055", fontSize: 12, fontWeight: "700" },
+  findingCategory: { color: "#8B9AAA", fontSize: 9, letterSpacing: 0.8, marginTop: 3 },
+  findingStatus: { color: "#7A9B9B", fontSize: 12 },
+  fieldLabel: { color: "#253E55", fontSize: 12, fontWeight: "800", marginBottom: 8 },
+  redactedPreview: { backgroundColor: "#F0F5F8", borderRadius: 13, borderWidth: 1, borderColor: "#E0E9EF", padding: 14, color: "#40566B", fontSize: 11, lineHeight: 18, marginBottom: 9 },
+  helperText: { color: "#8998A8", fontSize: 10, lineHeight: 15, marginBottom: 13 },
+  bottomNav: { height: 68, backgroundColor: "#FFFFFF", borderTopWidth: 1, borderTopColor: "#E6ECF2", flexDirection: "row", justifyContent: "space-around", paddingHorizontal: 7, paddingTop: 7 },
+  navItem: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2 },
+  navGlyph: { fontSize: 19, color: "#9BA9B8" },
+  navGlyphActive: { color: "#0E8794" },
+  navLabel: { fontSize: 9, color: "#9BA9B8", fontWeight: "600" },
+  navLabelActive: { color: "#0E8794", fontWeight: "800" },
+  navIndicator: { position: "absolute", top: -7, width: 22, height: 3, borderRadius: 2, backgroundColor: "#0E8794" },
+  settingsCard: { backgroundColor: "#FFFFFF", borderWidth: 1, borderColor: "#E5ECF3", borderRadius: 16, padding: 16, marginBottom: 12 },
+  settingsTitle: { color: "#243B52", fontSize: 13, fontWeight: "800", marginBottom: 8 },
+  settingsBody: { color: "#75879A", fontSize: 11, lineHeight: 17, marginTop: 3 },
+  languageOptions: { flexDirection: "row", gap: 8 },
+  languageOption: { flex: 1, borderRadius: 10, borderWidth: 1, borderColor: "#E2EAF1", paddingVertical: 10, alignItems: "center" },
+  languageOptionActive: { backgroundColor: "#E8F5F5", borderColor: "#9BD1D1" },
+  languageOptionText: { color: "#718398", fontSize: 11, fontWeight: "700" },
+  languageOptionTextActive: { color: "#0E7480" },
+  settingIcon: { width: 30, height: 30, borderRadius: 9, backgroundColor: "#E7F4F4", alignItems: "center", justifyContent: "center", marginBottom: 10 },
+  warningCard: { backgroundColor: "#FFF8EC", borderWidth: 1, borderColor: "#F3E1BB", borderRadius: 16, padding: 16, marginBottom: 12 },
+  warningTitle: { color: "#9A6420", fontSize: 12, fontWeight: "800", lineHeight: 18, marginBottom: 5 },
+  chevron: { color: "#A1AFBC", fontSize: 24, paddingLeft: 8 },
+});
