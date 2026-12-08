@@ -3,6 +3,10 @@
 Read this before you connect OpenMed to real patient data or ship it to clinicians.
 The points below come from the OpenMed docs and repository. They are not legal advice.
 
+## Runtime qualification status
+
+The upstream [OpenMedKit v4.0 Support Matrix](https://openmed.life/docs/openmedkit-support-matrix/) marks Android as experimental-only with no supported runtime cells. iOS MLX and CoreML runtime combinations are also listed as experimental; the matrix reports no real-device qualification or signed release evidence at freeze. Do not treat a successful build, synthetic test, or demo as proof of production readiness. Re-check the matrix and collect device-specific evidence before release.
+
 ## Clinical use
 
 - OpenMed's docs describe its output as **non-diagnostic**. Clinical or medication outputs need human review.

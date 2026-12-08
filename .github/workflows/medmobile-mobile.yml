@@ -1,0 +1,41 @@
+name: Medmobile 0.2.0 document processing
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/medmobile-mobile.yml"
+  pull_request:
+    paths:
+      - "mobile-app/**"
+      - ".github/workflows/medmobile-mobile.yml"
+  workflow_dispatch:
+
+jobs:
+  typecheck:
+    name: Install and typecheck
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile-app
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Check Expo dependency compatibility
+        run: npx expo install --check
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Document import tests
+        run: npm test
+      - name: Bundle Android and iOS
+        run: |
+          npx expo export --platform android --output-dir /tmp/export-android
+          npx expo export --platform ios --output-dir /tmp/export-ios
