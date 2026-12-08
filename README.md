@@ -8,7 +8,7 @@ A cross-platform mobile app prototype for working with health documents on iPhon
 
 The Expo / React Native application lives in `mobile-app/`. The first preview includes English and Spanish UI, a document workspace, plain-text import, local demonstration analysis, redaction preview, and sharing of a redacted text file. See the app README for setup instructions and current limitations.
 
-**Important:** the current text processor is a small rule-based demonstration, not OpenMed and not a validated de-identification or clinical tool. Do not use it with real patient information or for care decisions. PDF/DOCX processing, OCR, accounts, persistent encrypted storage, cloud sync, and qualified OpenMed native inference are not implemented yet.
+**Important:** the current text processor is a small rule-based demonstration, not OpenMed and not a validated de-identification or clinical tool. Do not use it with real patient information or for care decisions. PDF/DOCX import and on-device photo OCR exist but are unverified on real devices; scanned-PDF OCR, accounts, persistent encrypted storage, cloud sync, and qualified OpenMed native inference are not implemented yet.
 
 ## OpenMed runtime status
 
