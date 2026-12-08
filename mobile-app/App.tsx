@@ -18,7 +18,7 @@ import type { Finding, ProcessingResult } from "./src/processing/engine";
 
 type Screen = "home" | "workspace" | "history" | "settings";
 type Language = "en" | "es";
-type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string };
+type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string; findings: Finding[] };
 
 const COPY = {
   en: {
@@ -197,6 +197,7 @@ export default function App() {
       piiCount: next.piiCount,
       clinicalCount: next.clinicalCount,
       redactedText: next.redactedText,
+      findings: next.findings,
     };
     setHistory((previous) => [item, ...previous].slice(0, 20));
   };
@@ -227,7 +228,7 @@ export default function App() {
   const showHistoryItem = (item: HistoryItem) => {
     setDocumentName(item.name);
     setDocumentText(item.redactedText);
-    setResult(analyzeLocally(item.redactedText));
+    setResult({ findings: item.findings, redactedText: item.redactedText, piiCount: item.piiCount, clinicalCount: item.clinicalCount, engine: "local-rules" });
     setScreen("workspace");
   };
 
