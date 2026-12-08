@@ -8,13 +8,14 @@ Cross-platform iOS and Android application built with Expo / React Native.
 - Home dashboard and document workspace.
 - Import .txt, .pdf (text layer) and .docx files from the device, with size, format and expansion limits.
 - Analyze text locally with a transparent demonstration rules engine.
-- Detect a small set of common identifiers (email, phone, SSN, date of birth, record ID).
-- Preview and share a redacted text file.
+- Detect a limited set of labelled names and addresses, emails, phones, SSNs, dates of birth, record IDs, and selected English/Spanish clinical terms.
+- Review every finding and choose whether to include it in the redacted copy.
+- Preview the source and redacted text, then share a redacted text file.
 - Keep the current document in app memory only; no account or cloud upload is configured.
 
 ## Important safety boundary
 
-The current processor is a **rule-based prototype**, not OpenMed, not a validated de-identification product, and not a diagnostic system. It will miss identifiers and clinical concepts. Do not use it with real patient information or for clinical decisions. The UI labels this limitation. The OpenMed integration is deliberately isolated until the iOS and Android runtime combinations are qualified on real devices.
+The current processor is a **rule-based prototype**, not OpenMed, not a validated de-identification product, and not a diagnostic system. It will miss identifiers and clinical concepts and may flag non-identifiers. Every finding must be reviewed; the user can include or exclude it from the redacted copy. Do not use it with real patient information or for clinical decisions. The UI labels this limitation. The OpenMed integration is deliberately isolated until the iOS and Android runtime combinations are qualified on real devices.
 
 ## Document import
 
@@ -25,7 +26,7 @@ The current processor is a **rule-based prototype**, not OpenMed, not a validate
 - Import runs on the device. Errors never include file names or contents.
 - PDF reading uses pdf.js via `unpdf`. It is tested in Node and bundles for Android and iOS, but has not been run on physical devices.
 
-Run the tests with `npm test`.
+Run type checks and tests with `npm run typecheck` and `npm test`.
 
 ## Photo OCR (on device)
 
