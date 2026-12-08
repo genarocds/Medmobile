@@ -241,7 +241,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#F5F8FC" />
+      <StatusBar barStyle="dark-content" />
       <View style={styles.appShell}>
         <View style={styles.topBar}>
           <View style={styles.brandMark}><Text style={styles.brandMarkText}>M</Text></View>
