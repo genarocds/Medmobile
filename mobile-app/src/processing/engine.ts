@@ -27,7 +27,7 @@ const PII_PATTERNS: Pattern[] = [
   { category: "ssn", expression: /\b\d{3}-\d{2}-\d{4}\b/g },
   { category: "record", expression: /\b(?:MRN|medical record(?: number)?)\s*[:#-]?\s*[A-Z0-9-]{5,}\b/gi },
   { category: "date", expression: /\b(?:DOB|date of birth)\s*[:#-]?\s*(?:\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/gi },
-  { category: "phone", expression: /\b(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}\b/g },
+  { category: "phone", expression: /(?<!\d)(?:\+?1[ .-]?)?(?:\(\d{3}\)|\d{3})[ .-]?\d{3}[ .-]?\d{4}(?!\d)/g },
 ];
 
 const CLINICAL_TERMS: Array<{ category: "condition" | "medication" | "dosage"; terms: string[] }> = [
