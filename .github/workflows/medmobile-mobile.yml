@@ -1,4 +1,4 @@
-name: Medmobile mobile app
+name: Medmobile mobile app and document tests
 
 on:
   push:
