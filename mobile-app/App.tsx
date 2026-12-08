@@ -19,12 +19,12 @@ import { base64ToBytes, DocumentError, importDocument, LIMITS } from "./src/docu
 import type { DocumentErrorCode, ImportWarning } from "./src/documents";
 import { createNativeEngine, OcrError, recognizeImage } from "./src/ocr";
 import type { OcrErrorCode } from "./src/ocr";
-import { analyzeLocally } from "./src/processing/engine";
+import { analyzeLocally, applyRedactions } from "./src/processing/engine";
 import type { Finding, ProcessingResult } from "./src/processing/engine";
 
 type Screen = "home" | "workspace" | "history" | "settings";
 type Language = "en" | "es";
-type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string; findings: Finding[] };
+type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; sourceText: string; redactedText: string; findings: Finding[] };
 
 const COPY = {
   en: {
@@ -79,6 +79,8 @@ const COPY = {
     ocrCheckTitle: "Check the text",
     ocrCheckBody: "Text recognition can make mistakes, especially with handwriting, low light or small print. Read it against the original and correct it before analyzing.",
     ocrPhotoName: "Scanned photo",
+    redactionOn: "IN REDACTED COPY · TAP TO KEEP",
+    redactionOff: "KEPT · TAP TO REDACT",
     errOcrUnavailable: "Text recognition is not available in this build. Use a development build of the app, not Expo Go, on a supported device.",
     errOcrNoText: "No text was found in this photo. Try better light, hold the camera steady, and fill the frame with the page.",
     errOcrFailed: "The photo could not be read. Please try again.",
@@ -100,7 +102,7 @@ const COPY = {
     detected: "Detected text",
     reviewNote: "Clinical terms are suggestions and must be checked by a qualified professional.",
     appName: "Medmobile",
-    version: "MVP preview · 0.1.0",
+    version: "MVP preview · 0.2.0",
     audience: "Designed for patients, care teams, clinics and researchers.",
     start: "Start a review",
     seeAll: "View all",
@@ -159,6 +161,8 @@ const COPY = {
     ocrCheckTitle: "Revisa el texto",
     ocrCheckBody: "El reconocimiento de texto puede cometer errores, sobre todo con letra manuscrita, poca luz o letra pequeña. Compáralo con el original y corrígelo antes de analizar.",
     ocrPhotoName: "Foto escaneada",
+    redactionOn: "EN COPIA REDACTADA · TOCA PARA CONSERVAR",
+    redactionOff: "CONSERVADO · TOCA PARA REDACTAR",
     errOcrUnavailable: "El reconocimiento de texto no está disponible en esta versión. Usa una versión de desarrollo de la app, no Expo Go, en un dispositivo compatible.",
     errOcrNoText: "No se encontró texto en esta foto. Prueba con mejor luz, mantén la cámara firme y encuadra la página completa.",
     errOcrFailed: "No se pudo leer la foto. Inténtalo de nuevo.",
@@ -180,7 +184,7 @@ const COPY = {
     detected: "Texto detectado",
     reviewNote: "Los términos clínicos son sugerencias y deben ser verificados por un profesional cualificado.",
     appName: "Medmobile",
-    version: "Vista MVP · 0.1.0",
+    version: "Vista MVP · 0.2.0",
     audience: "Diseñada para pacientes, equipos de cuidado, clínicas e investigadores.",
     start: "Comenzar revisión",
     seeAll: "Ver todo",
@@ -334,10 +338,19 @@ export default function App() {
       date: new Date().toLocaleString(language === "en" ? "en-US" : "es-PR", { dateStyle: "medium", timeStyle: "short" }),
       piiCount: next.piiCount,
       clinicalCount: next.clinicalCount,
+      sourceText: documentText,
       redactedText: next.redactedText,
       findings: next.findings,
     };
     setHistory((previous) => [item, ...previous].slice(0, 20));
+  };
+
+  const toggleFinding = (findingId: string) => {
+    setResult((current) => {
+      if (!current) return current;
+      const findings = current.findings.map((item) => item.id === findingId ? { ...item, redact: !item.redact } : item);
+      return { ...current, findings, redactedText: applyRedactions(documentText, findings) };
+    });
   };
 
   const shareRedacted = async () => {
@@ -365,7 +378,7 @@ export default function App() {
 
   const showHistoryItem = (item: HistoryItem) => {
     setDocumentName(item.name);
-    setDocumentText(item.redactedText);
+    setDocumentText(item.sourceText);
     setResult({ findings: item.findings, redactedText: item.redactedText, piiCount: item.piiCount, clinicalCount: item.clinicalCount, engine: "local-rules" });
     setScreen("workspace");
   };
@@ -480,11 +493,11 @@ export default function App() {
                   {result.findings.length === 0 ? <Text style={styles.helperText}>{t.noFindings}</Text> : (
                     <View style={styles.findingsCard}>
                       {result.findings.map((item: Finding) => (
-                        <View key={item.id} style={styles.findingRow}>
-                          <View style={[styles.findingDot, ["email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
-                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text></View>
-                          <Text style={styles.findingStatus}>{item.confidence === "high" ? "●" : "○"}</Text>
-                        </View>
+                        <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.redact ? t.redactionOn : t.redactionOff} onPress={() => toggleFinding(item.id)} style={styles.findingRow}>
+                          <View style={[styles.findingDot, ["name", "address", "email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
+                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text><Text style={styles.findingAction}>{item.redact ? t.redactionOn : t.redactionOff}</Text></View>
+                          <Text style={styles.findingStatus}>{item.redact ? "✓" : "＋"}</Text>
+                        </Pressable>
                       ))}
                     </View>
                   )}
@@ -635,7 +648,8 @@ const styles = StyleSheet.create({
   findingCopy: { flex: 1 },
   findingValue: { color: "#2C4055", fontSize: 12, fontWeight: "700" },
   findingCategory: { color: "#8B9AAA", fontSize: 9, letterSpacing: 0.8, marginTop: 3 },
-  findingStatus: { color: "#7A9B9B", fontSize: 12 },
+  findingStatus: { color: "#7A9B9B", fontSize: 15, fontWeight: "800" },
+  findingAction: { color: "#0E8794", fontSize: 8, fontWeight: "800", letterSpacing: 0.35, marginTop: 4 },
   fieldLabel: { color: "#253E55", fontSize: 12, fontWeight: "800", marginBottom: 8 },
   redactedPreview: { backgroundColor: "#F0F5F8", borderRadius: 13, borderWidth: 1, borderColor: "#E0E9EF", padding: 14, color: "#40566B", fontSize: 11, lineHeight: 18, marginBottom: 9 },
   helperText: { color: "#8998A8", fontSize: 10, lineHeight: 15, marginBottom: 13 },
