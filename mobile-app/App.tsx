@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import {
   Alert,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -11,16 +12,19 @@ import {
   View,
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { base64ToBytes, DocumentError, importDocument, LIMITS } from "./src/documents";
+import type { DocumentErrorCode, ImportWarning } from "./src/documents";
+import { createNativeEngine, OcrError, recognizeImage } from "./src/ocr";
+import type { OcrErrorCode } from "./src/ocr";
 import { analyzeLocally } from "./src/processing/engine";
 import type { Finding, ProcessingResult } from "./src/processing/engine";
-import { applyRedactions } from "./src/processing/engine";
-import { DocumentImportError, extractDocumentText, getDocumentKind } from "./src/documents/extract";
 
 type Screen = "home" | "workspace" | "history" | "settings";
 type Language = "en" | "es";
-type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; sourceText: string; redactedText: string; findings: Finding[] };
+type HistoryItem = { id: string; name: string; date: string; piiCount: number; clinicalCount: number; redactedText: string; findings: Finding[] };
 
 const COPY = {
   en: {
@@ -28,14 +32,6 @@ const COPY = {
     subtitle: "A private workspace for reviewing and preparing health information.",
     newDocument: "New document",
     importText: "Import a document",
-    ocrConfirmTitle: "Run on-device OCR?",
-    ocrConfirmBody: "The selected image will be processed locally on this device using its native text-recognition engine. No image is uploaded. Check the extracted text for mistakes.",
-    ocrConfirmAction: "Run OCR",
-    cancel: "Cancel",
-    redactionOn: "IN REDACTED COPY · TAP TO KEEP",
-    redactionOff: "KEPT · TAP TO REDACT",
-    importHint: "Import TXT, DOCX, text-based PDF, or an image for optional on-device OCR. Scanned PDF pages are not OCR-processed yet.",
-    sourceText: "Source text",
     pasteText: "Paste or type text",
     sample: "Load sample",
     analyze: "Analyze text",
@@ -59,7 +55,7 @@ const COPY = {
     localBody: "This prototype analyzes text on this device. Nothing is uploaded to a Medmobile server. The current rules engine is not OpenMed and is not a validated de-identification tool.",
     limitation: "Prototype only — do not enter real patient information.",
     textPlaceholder: "Paste a synthetic or non-sensitive note here…",
-    
+    importHint: "Import .txt, .pdf or .docx files (up to 10 MB). Photos can be read with on-device text recognition. Scanned PDFs are not supported yet.",
     noFindings: "No matching patterns found. This does not mean the text is free of personal or medical information.",
     noResult: "Add text and run an analysis to see a review here.",
     empty: "No document loaded",
@@ -72,14 +68,39 @@ const COPY = {
     continue: "Continue",
     exportTitle: "Redacted copy",
     exportError: "Could not create the shareable file. Please try again.",
-    importError: "Could not import this file. Check its format, size, and whether the native module is available.",
+    importError: "Could not read this file. Please choose a .txt, .pdf or .docx file.",
+    scanCamera: "Scan with camera",
+    scanPhoto: "Read a photo",
+    ocrNoticeTitle: "Read text on this device",
+    ocrNoticeIos: "The photo is read by Apple's on-device text recognition. It is not uploaded and Medmobile does not keep a copy after reading it.",
+    ocrNoticeAndroid: "The photo is read on this device by Google ML Kit. It is not uploaded and Medmobile does not keep a copy after reading it. Google Play services may download the text-recognition model the first time, which needs an internet connection.",
+    ocrContinue: "Continue",
+    ocrCancel: "Cancel",
+    ocrCheckTitle: "Check the text",
+    ocrCheckBody: "Text recognition can make mistakes, especially with handwriting, low light or small print. Read it against the original and correct it before analyzing.",
+    ocrPhotoName: "Scanned photo",
+    errOcrUnavailable: "Text recognition is not available in this build. Use a development build of the app, not Expo Go, on a supported device.",
+    errOcrNoText: "No text was found in this photo. Try better light, hold the camera steady, and fill the frame with the page.",
+    errOcrFailed: "The photo could not be read. Please try again.",
+    errOcrTooLarge: "This photo is too large to read. Try a smaller one.",
+    errCameraDenied: "Camera access is off. You can turn it on in your device settings.",
+    errTooLarge: "This file is too large. The limit is 10 MB.",
+    errUnsupported: "This file type is not supported. Choose a .txt, .pdf or .docx file.",
+    errCorrupt: "This file looks damaged and could not be read.",
+    errEncrypted: "This file is password-protected or in an older Office format. Remove the protection or save it as .docx, then try again.",
+    errEmpty: "No text was found in this file.",
+    errNoText: "This PDF has no text layer, so it is probably a scan. Scanned documents need OCR, which is not available yet.",
+    errUnavailable: "PDF reading is not available in this build.",
+    warnComments: "This Word file has comments that were not read. They may contain personal information, so review them in Word.",
+    warnDeletions: "This Word file has tracked deletions. The deleted text was not read but is still stored in the file.",
+    warnTitle: "Review before sharing",
     fileName: "Imported text",
     noShare: "Sharing is not available on this device.",
     category: "Category",
     detected: "Detected text",
     reviewNote: "Clinical terms are suggestions and must be checked by a qualified professional.",
     appName: "Medmobile",
-    version: "MVP preview · 0.2.0",
+    version: "MVP preview · 0.1.0",
     audience: "Designed for patients, care teams, clinics and researchers.",
     start: "Start a review",
     seeAll: "View all",
@@ -90,15 +111,7 @@ const COPY = {
     greeting: "Tus documentos, con el cuidado que merecen.",
     subtitle: "Un espacio privado para revisar y preparar información de salud.",
     newDocument: "Nuevo documento",
-    importText: "Importar documento",
-    ocrConfirmTitle: "¿Ejecutar OCR en el dispositivo?",
-    ocrConfirmBody: "La imagen seleccionada se procesará localmente con el motor de reconocimiento del dispositivo. No se subirá ninguna imagen. Revisa el texto extraído para corregir errores.",
-    ocrConfirmAction: "Ejecutar OCR",
-    cancel: "Cancelar",
-    redactionOn: "EN COPIA REDACTADA · TOCA PARA CONSERVAR",
-    redactionOff: "CONSERVADO · TOCA PARA REDACTAR",
-    importHint: "Importa TXT, DOCX, PDF con texto o una imagen para OCR local opcional. Las páginas de PDF escaneados aún no pasan por OCR.",
-    sourceText: "Texto original",
+    importText: "Importar un documento",
     pasteText: "Pega o escribe el texto",
     sample: "Cargar ejemplo",
     analyze: "Analizar texto",
@@ -122,7 +135,7 @@ const COPY = {
     localBody: "Este prototipo analiza el texto en este dispositivo. No se carga a un servidor de Medmobile. El motor actual usa reglas básicas; no es OpenMed ni una herramienta validada de desidentificación.",
     limitation: "Solo prototipo: no ingreses información real de pacientes.",
     textPlaceholder: "Pega aquí una nota sintética o sin datos sensibles…",
-    
+    importHint: "Importa archivos .txt, .pdf o .docx (hasta 10 MB). Las fotos se pueden leer con reconocimiento de texto en el dispositivo. Los PDF escaneados aún no son compatibles.",
     noFindings: "No se encontraron patrones coincidentes. Esto no significa que el texto esté libre de información personal o médica.",
     noResult: "Añade texto y analiza para ver los resultados aquí.",
     empty: "No hay documento cargado",
@@ -135,14 +148,39 @@ const COPY = {
     continue: "Continuar",
     exportTitle: "Copia redactada",
     exportError: "No se pudo crear el archivo para compartir. Inténtalo de nuevo.",
-    importError: "No se pudo importar el archivo. Verifica el formato, tamaño y disponibilidad del módulo nativo.",
+    importError: "No se pudo leer el archivo. Selecciona un archivo .txt, .pdf o .docx.",
+    scanCamera: "Escanear con la cámara",
+    scanPhoto: "Leer una foto",
+    ocrNoticeTitle: "Leer el texto en este dispositivo",
+    ocrNoticeIos: "La foto se lee con el reconocimiento de texto de Apple en el dispositivo. No se sube y Medmobile no guarda una copia después de leerla.",
+    ocrNoticeAndroid: "La foto se lee en este dispositivo con Google ML Kit. No se sube y Medmobile no guarda una copia después de leerla. Es posible que Google Play services descargue el modelo de reconocimiento de texto la primera vez, lo que requiere conexión a internet.",
+    ocrContinue: "Continuar",
+    ocrCancel: "Cancelar",
+    ocrCheckTitle: "Revisa el texto",
+    ocrCheckBody: "El reconocimiento de texto puede cometer errores, sobre todo con letra manuscrita, poca luz o letra pequeña. Compáralo con el original y corrígelo antes de analizar.",
+    ocrPhotoName: "Foto escaneada",
+    errOcrUnavailable: "El reconocimiento de texto no está disponible en esta versión. Usa una versión de desarrollo de la app, no Expo Go, en un dispositivo compatible.",
+    errOcrNoText: "No se encontró texto en esta foto. Prueba con mejor luz, mantén la cámara firme y encuadra la página completa.",
+    errOcrFailed: "No se pudo leer la foto. Inténtalo de nuevo.",
+    errOcrTooLarge: "La foto es demasiado grande para leerla. Prueba con una más pequeña.",
+    errCameraDenied: "El acceso a la cámara está desactivado. Puedes activarlo en los ajustes del dispositivo.",
+    errTooLarge: "El archivo es demasiado grande. El límite es de 10 MB.",
+    errUnsupported: "Este tipo de archivo no es compatible. Elige un archivo .txt, .pdf o .docx.",
+    errCorrupt: "El archivo parece dañado y no se pudo leer.",
+    errEncrypted: "El archivo está protegido con contraseña o usa un formato antiguo de Office. Quita la protección o guárdalo como .docx e inténtalo de nuevo.",
+    errEmpty: "No se encontró texto en este archivo.",
+    errNoText: "Este PDF no tiene capa de texto, probablemente es un escaneo. Los documentos escaneados necesitan OCR, que aún no está disponible.",
+    errUnavailable: "La lectura de PDF no está disponible en esta versión.",
+    warnComments: "Este archivo de Word tiene comentarios que no se leyeron. Pueden contener información personal; revísalos en Word.",
+    warnDeletions: "Este archivo de Word tiene eliminaciones con control de cambios. El texto eliminado no se leyó, pero sigue guardado en el archivo.",
+    warnTitle: "Revisa antes de compartir",
     fileName: "Texto importado",
     noShare: "Compartir no está disponible en este dispositivo.",
     category: "Categoría",
     detected: "Texto detectado",
     reviewNote: "Los términos clínicos son sugerencias y deben ser verificados por un profesional cualificado.",
     appName: "Medmobile",
-    version: "Vista MVP · 0.2.0",
+    version: "Vista MVP · 0.1.0",
     audience: "Diseñada para pacientes, equipos de cuidado, clínicas e investigadores.",
     start: "Comenzar revisión",
     seeAll: "Ver todo",
@@ -150,6 +188,8 @@ const COPY = {
     welcomeBody: "Importa texto, revisa la información detectada y prepara una copia redactada, con limitaciones transparentes.",
   },
 } as const;
+
+const ocrEngine = createNativeEngine();
 
 const SAMPLE = "Patient: Maria Example\nDOB: 02/14/1980\nEmail: maria.example@example.test\nPhone: (787) 555-0142\nMRN: MRN-12345678\nHistory: Patient has hypertension and takes lisinopril 10 mg daily. Follow-up in 30 days.";
 
@@ -181,44 +221,102 @@ export default function App() {
     setResult(null);
   };
 
-  const loadPickedDocument = async (asset: DocumentPicker.DocumentPickerAsset, runOcr = false) => {
-    try {
-      const imported = await extractDocumentText(asset.uri, asset.name, asset.mimeType, runOcr);
-      setDocumentText(imported.text);
-      setDocumentName(asset.name);
-      setResult(null);
-      setScreen("workspace");
-      if (imported.note) Alert.alert(language === "en" ? "Review OCR text" : "Revisa el texto OCR", imported.note);
-    } catch (error) {
-      const message = error instanceof DocumentImportError ? error.message : t.importError;
-      Alert.alert(t.importError, message);
+  const importErrorMessage = (code: DocumentErrorCode): string => {
+    switch (code) {
+      case "too_large": return t.errTooLarge;
+      case "unsupported_format": return t.errUnsupported;
+      case "corrupt": return t.errCorrupt;
+      case "encrypted": return t.errEncrypted;
+      case "empty": return t.errEmpty;
+      case "no_text": return t.errNoText;
+      case "extractor_unavailable": return t.errUnavailable;
     }
   };
+
+  const warningMessage = (warning: ImportWarning): string => (warning === "comments_not_extracted" ? t.warnComments : t.warnDeletions);
 
   const importText = async () => {
     try {
       const picked = await DocumentPicker.getDocumentAsync({
-        type: ["text/plain", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/*"],
+        type: ["text/plain", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
         copyToCacheDirectory: true,
         multiple: false,
       });
       if (picked.canceled || !picked.assets?.[0]) return;
       const asset = picked.assets[0];
-      if (typeof asset.size === "number" && asset.size > 15 * 1024 * 1024) {
-        Alert.alert(t.importError, language === "en" ? "The maximum import size is 15 MB." : "El tamaño máximo de importación es 15 MB.");
+      // Check the reported size first so a huge file is never read into memory.
+      if (typeof asset.size === "number" && asset.size > LIMITS.maxFileBytes) {
+        Alert.alert(t.errTooLarge);
         return;
       }
-      const kind = getDocumentKind(asset.name, asset.mimeType);
-      if (kind === "image") {
-        Alert.alert(t.ocrConfirmTitle, t.ocrConfirmBody, [
-          { text: t.cancel, style: "cancel" },
-          { text: t.ocrConfirmAction, onPress: () => { void loadPickedDocument(asset, true); } },
-        ]);
+      const encoded = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      const bytes = base64ToBytes(encoded);
+      if (!bytes) {
+        Alert.alert(t.errCorrupt);
         return;
       }
-      await loadPickedDocument(asset);
+      const imported = await importDocument(bytes, asset.name);
+      setDocumentText(imported.text);
+      setDocumentName(asset.name);
+      setResult(null);
+      setScreen("workspace");
+      if (imported.warnings.length) Alert.alert(t.warnTitle, imported.warnings.map(warningMessage).join("\n\n"));
     } catch (error) {
-      Alert.alert(t.importError, error instanceof Error ? error.message : undefined);
+      Alert.alert(error instanceof DocumentError ? importErrorMessage(error.code) : t.importError);
+    }
+  };
+
+  const ocrErrorMessage = (code: OcrErrorCode): string => {
+    switch (code) {
+      case "unavailable": return t.errOcrUnavailable;
+      case "no_text": return t.errOcrNoText;
+      case "too_large": return t.errOcrTooLarge;
+      case "failed": return t.errOcrFailed;
+    }
+  };
+
+  const confirmOcr = () =>
+    new Promise<boolean>((resolve) => {
+      Alert.alert(t.ocrNoticeTitle, Platform.OS === "ios" ? t.ocrNoticeIos : t.ocrNoticeAndroid, [
+        { text: t.ocrCancel, style: "cancel", onPress: () => resolve(false) },
+        { text: t.ocrContinue, onPress: () => resolve(true) },
+      ], { cancelable: true, onDismiss: () => resolve(false) });
+    });
+
+  const readPhoto = async (source: "camera" | "library") => {
+    if (!ocrEngine.isSupported()) {
+      Alert.alert(t.errOcrUnavailable);
+      return;
+    }
+    if (!(await confirmOcr())) return;
+    try {
+      if (source === "camera") {
+        const permission = await ImagePicker.requestCameraPermissionsAsync();
+        if (!permission.granted) {
+          Alert.alert(t.errCameraDenied);
+          return;
+        }
+      }
+      const options: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.9, exif: false, base64: false, allowsEditing: false };
+      const picked = source === "camera" ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
+      if (picked.canceled || !picked.assets?.[0]) return;
+      const asset = picked.assets[0];
+      const text = await recognizeImage(ocrEngine, asset.uri, {
+        sizeBytes: asset.fileSize,
+        // The picker hands back a copy in the app cache; remove it as soon as it has been read.
+        cleanup: async () => {
+          if (FileSystem.cacheDirectory && asset.uri.startsWith(FileSystem.cacheDirectory)) {
+            await FileSystem.deleteAsync(asset.uri, { idempotent: true });
+          }
+        },
+      });
+      setDocumentText(text);
+      setDocumentName(t.ocrPhotoName);
+      setResult(null);
+      setScreen("workspace");
+      Alert.alert(t.ocrCheckTitle, t.ocrCheckBody);
+    } catch (error) {
+      Alert.alert(error instanceof OcrError ? ocrErrorMessage(error.code) : t.errOcrFailed);
     }
   };
 
@@ -236,19 +334,10 @@ export default function App() {
       date: new Date().toLocaleString(language === "en" ? "en-US" : "es-PR", { dateStyle: "medium", timeStyle: "short" }),
       piiCount: next.piiCount,
       clinicalCount: next.clinicalCount,
-      sourceText: documentText,
       redactedText: next.redactedText,
       findings: next.findings,
     };
     setHistory((previous) => [item, ...previous].slice(0, 20));
-  };
-
-  const toggleFinding = (findingId: string) => {
-    setResult((current) => {
-      if (!current) return current;
-      const findings = current.findings.map((item) => item.id === findingId ? { ...item, redact: !item.redact } : item);
-      return { ...current, findings, redactedText: applyRedactions(documentText, findings) };
-    });
   };
 
   const shareRedacted = async () => {
@@ -276,7 +365,7 @@ export default function App() {
 
   const showHistoryItem = (item: HistoryItem) => {
     setDocumentName(item.name);
-    setDocumentText(item.sourceText);
+    setDocumentText(item.redactedText);
     setResult({ findings: item.findings, redactedText: item.redactedText, piiCount: item.piiCount, clinicalCount: item.clinicalCount, engine: "local-rules" });
     setScreen("workspace");
   };
@@ -313,6 +402,7 @@ export default function App() {
                 <View style={styles.heroActions}>
                   <ActionButton label={t.start} onPress={openWorkspace} />
                   <ActionButton label={t.importText} onPress={importText} secondary />
+                  <ActionButton label={t.scanCamera} onPress={() => readPhoto("camera")} secondary />
                 </View>
                 <View style={styles.heroFooter}><View style={styles.statusDot} /><Text style={styles.heroFooterText}>{t.local} · {t.basicEngine}</Text></View>
               </View>
@@ -369,6 +459,10 @@ export default function App() {
                 <ActionButton label={t.importText} onPress={importText} secondary />
                 <ActionButton label={t.sample} onPress={loadSample} secondary />
               </View>
+              <View style={styles.inlineActions}>
+                <ActionButton label={t.scanCamera} onPress={() => readPhoto("camera")} secondary />
+                <ActionButton label={t.scanPhoto} onPress={() => readPhoto("library")} secondary />
+              </View>
               <ActionButton label={t.analyze} onPress={runAnalysis} disabled={!documentText.trim()} />
               <View style={styles.engineNotice}>
                 <Text style={styles.noticeIcon}>ⓘ</Text>
@@ -386,11 +480,11 @@ export default function App() {
                   {result.findings.length === 0 ? <Text style={styles.helperText}>{t.noFindings}</Text> : (
                     <View style={styles.findingsCard}>
                       {result.findings.map((item: Finding) => (
-                        <Pressable key={item.id} accessibilityRole="button" accessibilityLabel={item.redact ? t.redactionOn : t.redactionOff} onPress={() => toggleFinding(item.id)} style={styles.findingRow}>
-                          <View style={[styles.findingDot, ["name", "address", "email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
-                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text><Text style={styles.findingAction}>{item.redact ? t.redactionOn : t.redactionOff}</Text></View>
-                          <Text style={styles.findingStatus}>{item.redact ? "✓" : "＋"}</Text>
-                        </Pressable>
+                        <View key={item.id} style={styles.findingRow}>
+                          <View style={[styles.findingDot, ["email", "phone", "ssn", "date", "record"].includes(item.category) ? styles.piiDot : styles.clinicalDot]} />
+                          <View style={styles.findingCopy}><Text style={styles.findingValue}>{item.value}</Text><Text style={styles.findingCategory}>{item.category.toUpperCase()}</Text></View>
+                          <Text style={styles.findingStatus}>{item.confidence === "high" ? "●" : "○"}</Text>
+                        </View>
                       ))}
                     </View>
                   )}
@@ -541,8 +635,7 @@ const styles = StyleSheet.create({
   findingCopy: { flex: 1 },
   findingValue: { color: "#2C4055", fontSize: 12, fontWeight: "700" },
   findingCategory: { color: "#8B9AAA", fontSize: 9, letterSpacing: 0.8, marginTop: 3 },
-  findingStatus: { color: "#7A9B9B", fontSize: 15, fontWeight: "800" },
-  findingAction: { color: "#0E8794", fontSize: 8, fontWeight: "800", letterSpacing: 0.35, marginTop: 4 },
+  findingStatus: { color: "#7A9B9B", fontSize: 12 },
   fieldLabel: { color: "#253E55", fontSize: 12, fontWeight: "800", marginBottom: 8 },
   redactedPreview: { backgroundColor: "#F0F5F8", borderRadius: 13, borderWidth: 1, borderColor: "#E0E9EF", padding: 14, color: "#40566B", fontSize: 11, lineHeight: 18, marginBottom: 9 },
   helperText: { color: "#8998A8", fontSize: 10, lineHeight: 15, marginBottom: 13 },
