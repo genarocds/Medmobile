@@ -1,4 +1,4 @@
-name: Medmobile mobile app and document tests
+name: Medmobile mobile app
 
 on:
   push:
@@ -33,5 +33,9 @@ jobs:
         run: npx expo install --check
       - name: TypeScript check
         run: npm run typecheck
-      - name: Unit tests
+      - name: Document import tests
         run: npm test
+      - name: Bundle Android and iOS
+        run: |
+          npx expo export --platform android --output-dir /tmp/export-android
+          npx expo export --platform ios --output-dir /tmp/export-ios
