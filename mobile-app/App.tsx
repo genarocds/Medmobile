@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import {
   Alert,
   Pressable,
@@ -13,7 +13,8 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
-import { analyzeLocally, Finding, ProcessingResult } from "./src/processing/engine";
+import { analyzeLocally } from "./src/processing/engine";
+import type { Finding, ProcessingResult } from "./src/processing/engine";
 
 type Screen = "home" | "workspace" | "history" | "settings";
 type Language = "en" | "es";
@@ -153,11 +154,7 @@ export default function App() {
   const [documentName, setDocumentName] = useState("");
   const [result, setResult] = useState<ProcessingResult | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
   const t = COPY[language];
-
-  const piiFindings = useMemo(() => result?.findings.filter((item) => ["email", "phone", "ssn", "date", "record"].includes(item.category)) ?? [], [result]);
-  const clinicalFindings = useMemo(() => result?.findings.filter((item) => ["condition", "medication", "dosage"].includes(item.category)) ?? [], [result]);
 
   const openWorkspace = () => setScreen("workspace");
   const clearWorkspace = () => {
@@ -190,7 +187,6 @@ export default function App() {
       Alert.alert(language === "en" ? "Add text first" : "Añade texto primero", t.textPlaceholder);
       return;
     }
-    setIsAnalyzing(true);
     // Keep this synchronous local preview clearly separate from a future OpenMed runtime.
     const next = analyzeLocally(documentText);
     setResult(next);
@@ -203,7 +199,6 @@ export default function App() {
       redactedText: next.redactedText,
     };
     setHistory((previous) => [item, ...previous].slice(0, 20));
-    setIsAnalyzing(false);
   };
 
   const shareRedacted = async () => {
@@ -213,7 +208,8 @@ export default function App() {
         Alert.alert(t.noShare);
         return;
       }
-      const uri = `${FileSystem.cacheDirectory ?? ""}medmobile-redacted-${Date.now()}.txt`;
+      if (!FileSystem.cacheDirectory) throw new Error("App cache directory is unavailable");
+      const uri = `${FileSystem.cacheDirectory}medmobile-redacted-${Date.now()}.txt`;
       await FileSystem.writeAsStringAsync(uri, result.redactedText, { encoding: FileSystem.EncodingType.UTF8 });
       await Sharing.shareAsync(uri, { mimeType: "text/plain", dialogTitle: t.exportTitle });
     } catch {
@@ -323,7 +319,7 @@ export default function App() {
                 <ActionButton label={t.importText} onPress={importText} secondary />
                 <ActionButton label={t.sample} onPress={loadSample} secondary />
               </View>
-              <ActionButton label={isAnalyzing ? t.analyzing : t.analyze} onPress={runAnalysis} disabled={isAnalyzing || !documentText.trim()} />
+              <ActionButton label={t.analyze} onPress={runAnalysis} disabled={!documentText.trim()} />
               <View style={styles.engineNotice}>
                 <Text style={styles.noticeIcon}>ⓘ</Text>
                 <View style={styles.noticeCopy}><Text style={styles.noticeTitle}>{t.basicEngine} · {t.notOpenMed}</Text><Text style={styles.noticeBody}>{t.localBody}</Text></View>
