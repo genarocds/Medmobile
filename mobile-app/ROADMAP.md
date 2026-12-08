@@ -9,10 +9,22 @@
 - [x] Local rules preview clearly separated from OpenMed
 - [x] Safety messaging and CI type/dependency checks
 
+## Document Processing 1.0 (in progress)
+
+Goal: a reliable path from a real file to a reviewed, redacted copy, all on the device.
+
+1. [x] PDF and DOCX import: byte-level format detection, 10 MB file limit, DOCX expansion limit, 200-page PDF limit, specific errors for encrypted, corrupt, empty and scanned files
+2. [ ] OCR for scanned documents and photographs (explicit opt-in, clear local/network disclosure)
+3. [ ] Document preview and editable extracted text
+4. [ ] More comprehensive PII detection and redaction (tests for every pattern, overlaps, false positives, Unicode)
+5. [ ] Encrypted local storage with a user-controlled retention policy
+
+Step 1 is covered by automated tests on synthetic files and the Android and iOS JS bundles build. It has **not** been run on a physical iPhone or Android device yet. PDF reading uses pdf.js through `unpdf`; confirm it loads and performs acceptably on real devices before relying on it.
+
 ## Next — reliable document handling
 
 - [ ] Add tests for every PII pattern, overlaps, false positives, and Unicode text
-- [ ] Add PDF and DOCX extraction with file-size and format validation
+- [x] Add PDF and DOCX extraction with file-size and format validation (see Document Processing 1.0)
 - [ ] Add OCR as an explicit opt-in step with clear local/network processing disclosure
 - [ ] Add editable findings, manual exclusions, and before/after comparison
 - [ ] Add encrypted at-rest document storage and a user-controlled retention policy

@@ -13,6 +13,8 @@ import {
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Sharing from "expo-sharing";
+import { base64ToBytes, DocumentError, importDocument, LIMITS } from "./src/documents";
+import type { DocumentErrorCode, ImportWarning } from "./src/documents";
 import { analyzeLocally } from "./src/processing/engine";
 import type { Finding, ProcessingResult } from "./src/processing/engine";
 
@@ -25,7 +27,7 @@ const COPY = {
     greeting: "Your documents, handled with care.",
     subtitle: "A private workspace for reviewing and preparing health information.",
     newDocument: "New document",
-    importText: "Import a text file",
+    importText: "Import a document",
     pasteText: "Paste or type text",
     sample: "Load sample",
     analyze: "Analyze text",
@@ -49,7 +51,7 @@ const COPY = {
     localBody: "This prototype analyzes text on this device. Nothing is uploaded to a Medmobile server. The current rules engine is not OpenMed and is not a validated de-identification tool.",
     limitation: "Prototype only — do not enter real patient information.",
     textPlaceholder: "Paste a synthetic or non-sensitive note here…",
-    importHint: "For this MVP, import .txt files only. PDF and Word support comes later.",
+    importHint: "Import .txt, .pdf or .docx files (up to 10 MB). Scanned PDFs and photos need OCR, which comes later.",
     noFindings: "No matching patterns found. This does not mean the text is free of personal or medical information.",
     noResult: "Add text and run an analysis to see a review here.",
     empty: "No document loaded",
@@ -62,7 +64,17 @@ const COPY = {
     continue: "Continue",
     exportTitle: "Redacted copy",
     exportError: "Could not create the shareable file. Please try again.",
-    importError: "Could not read this file. Please choose a plain-text .txt file.",
+    importError: "Could not read this file. Please choose a .txt, .pdf or .docx file.",
+    errTooLarge: "This file is too large. The limit is 10 MB.",
+    errUnsupported: "This file type is not supported. Choose a .txt, .pdf or .docx file.",
+    errCorrupt: "This file looks damaged and could not be read.",
+    errEncrypted: "This file is password-protected or in an older Office format. Remove the protection or save it as .docx, then try again.",
+    errEmpty: "No text was found in this file.",
+    errNoText: "This PDF has no text layer, so it is probably a scan. Scanned documents need OCR, which is not available yet.",
+    errUnavailable: "PDF reading is not available in this build.",
+    warnComments: "This Word file has comments that were not read. They may contain personal information, so review them in Word.",
+    warnDeletions: "This Word file has tracked deletions. The deleted text was not read but is still stored in the file.",
+    warnTitle: "Review before sharing",
     fileName: "Imported text",
     noShare: "Sharing is not available on this device.",
     category: "Category",
@@ -80,7 +92,7 @@ const COPY = {
     greeting: "Tus documentos, con el cuidado que merecen.",
     subtitle: "Un espacio privado para revisar y preparar información de salud.",
     newDocument: "Nuevo documento",
-    importText: "Importar archivo de texto",
+    importText: "Importar un documento",
     pasteText: "Pega o escribe el texto",
     sample: "Cargar ejemplo",
     analyze: "Analizar texto",
@@ -104,7 +116,7 @@ const COPY = {
     localBody: "Este prototipo analiza el texto en este dispositivo. No se carga a un servidor de Medmobile. El motor actual usa reglas básicas; no es OpenMed ni una herramienta validada de desidentificación.",
     limitation: "Solo prototipo: no ingreses información real de pacientes.",
     textPlaceholder: "Pega aquí una nota sintética o sin datos sensibles…",
-    importHint: "En este MVP solo se importan archivos .txt. PDF y Word se añadirán más adelante.",
+    importHint: "Importa archivos .txt, .pdf o .docx (hasta 10 MB). Los PDF escaneados y las fotos necesitan OCR, que llegará más adelante.",
     noFindings: "No se encontraron patrones coincidentes. Esto no significa que el texto esté libre de información personal o médica.",
     noResult: "Añade texto y analiza para ver los resultados aquí.",
     empty: "No hay documento cargado",
@@ -117,7 +129,17 @@ const COPY = {
     continue: "Continuar",
     exportTitle: "Copia redactada",
     exportError: "No se pudo crear el archivo para compartir. Inténtalo de nuevo.",
-    importError: "No se pudo leer el archivo. Selecciona un archivo de texto .txt.",
+    importError: "No se pudo leer el archivo. Selecciona un archivo .txt, .pdf o .docx.",
+    errTooLarge: "El archivo es demasiado grande. El límite es de 10 MB.",
+    errUnsupported: "Este tipo de archivo no es compatible. Elige un archivo .txt, .pdf o .docx.",
+    errCorrupt: "El archivo parece dañado y no se pudo leer.",
+    errEncrypted: "El archivo está protegido con contraseña o usa un formato antiguo de Office. Quita la protección o guárdalo como .docx e inténtalo de nuevo.",
+    errEmpty: "No se encontró texto en este archivo.",
+    errNoText: "Este PDF no tiene capa de texto, probablemente es un escaneo. Los documentos escaneados necesitan OCR, que aún no está disponible.",
+    errUnavailable: "La lectura de PDF no está disponible en esta versión.",
+    warnComments: "Este archivo de Word tiene comentarios que no se leyeron. Pueden contener información personal; revísalos en Word.",
+    warnDeletions: "Este archivo de Word tiene eliminaciones con control de cambios. El texto eliminado no se leyó, pero sigue guardado en el archivo.",
+    warnTitle: "Revisa antes de compartir",
     fileName: "Texto importado",
     noShare: "Compartir no está disponible en este dispositivo.",
     category: "Categoría",
@@ -163,22 +185,48 @@ export default function App() {
     setResult(null);
   };
 
+  const importErrorMessage = (code: DocumentErrorCode): string => {
+    switch (code) {
+      case "too_large": return t.errTooLarge;
+      case "unsupported_format": return t.errUnsupported;
+      case "corrupt": return t.errCorrupt;
+      case "encrypted": return t.errEncrypted;
+      case "empty": return t.errEmpty;
+      case "no_text": return t.errNoText;
+      case "extractor_unavailable": return t.errUnavailable;
+    }
+  };
+
+  const warningMessage = (warning: ImportWarning): string => (warning === "comments_not_extracted" ? t.warnComments : t.warnDeletions);
+
   const importText = async () => {
     try {
-      const picked = await DocumentPicker.getDocumentAsync({ type: "text/plain", copyToCacheDirectory: true, multiple: false });
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["text/plain", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+        copyToCacheDirectory: true,
+        multiple: false,
+      });
       if (picked.canceled || !picked.assets?.[0]) return;
       const asset = picked.assets[0];
-      if (!asset.name.toLowerCase().endsWith(".txt") && asset.mimeType !== "text/plain") {
-        Alert.alert(t.importError);
+      // Check the reported size first so a huge file is never read into memory.
+      if (typeof asset.size === "number" && asset.size > LIMITS.maxFileBytes) {
+        Alert.alert(t.errTooLarge);
         return;
       }
-      const text = await FileSystem.readAsStringAsync(asset.uri);
-      setDocumentText(text);
+      const encoded = await FileSystem.readAsStringAsync(asset.uri, { encoding: FileSystem.EncodingType.Base64 });
+      const bytes = base64ToBytes(encoded);
+      if (!bytes) {
+        Alert.alert(t.errCorrupt);
+        return;
+      }
+      const imported = await importDocument(bytes, asset.name);
+      setDocumentText(imported.text);
       setDocumentName(asset.name);
       setResult(null);
       setScreen("workspace");
-    } catch {
-      Alert.alert(t.importError);
+      if (imported.warnings.length) Alert.alert(t.warnTitle, imported.warnings.map(warningMessage).join("\n\n"));
+    } catch (error) {
+      Alert.alert(error instanceof DocumentError ? importErrorMessage(error.code) : t.importError);
     }
   };
 
