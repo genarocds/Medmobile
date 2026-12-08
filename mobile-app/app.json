@@ -2,7 +2,7 @@
   "expo": {
     "name": "Medmobile",
     "slug": "medmobile",
-    "version": "0.2.0",
+    "version": "0.1.0",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "scheme": "medmobile",
@@ -16,15 +16,15 @@
     },
     "plugins": [
       "expo-document-picker",
-      "expo-mlkit-ocr",
       [
-        "expo-build-properties",
+        "expo-image-picker",
         {
-          "ios": {
-            "deploymentTarget": "16.0"
-          }
+          "cameraPermission": "Medmobile uses the camera only to photograph a document you choose to read. The photo is processed on this device.",
+          "photosPermission": "Medmobile reads only the photo you pick. It is processed on this device.",
+          "microphonePermission": false
         }
-      ]
+      ],
+      "./plugins/withMlKitOcrPredownload"
     ]
   }
 }
