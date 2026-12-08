@@ -1,6 +1,4 @@
 import * as FileSystem from "expo-file-system/legacy";
-import { extractText as extractPdfText, isAvailable as isPdfExtractorAvailable } from "expo-pdf-text-extract";
-import { recognizeText } from "expo-mlkit-ocr";
 import { extractDocxTextFromBytes } from "./docx";
 
 export const MAX_IMPORT_BYTES = 15 * 1024 * 1024;
@@ -70,10 +68,16 @@ export async function extractDocumentText(
   }
 
   if (kind === "pdf") {
-    if (!isPdfExtractorAvailable()) {
+    let pdfModule: typeof import("expo-pdf-text-extract");
+    try {
+      pdfModule = await import("expo-pdf-text-extract");
+    } catch {
       throw new DocumentImportError("PDF text extraction requires a Medmobile development build. Expo Go does not include the native PDF module.", "native-build-required");
     }
-    const text = await extractPdfText(uri);
+    if (!pdfModule.isAvailable()) {
+      throw new DocumentImportError("PDF text extraction requires a Medmobile development build. Expo Go does not include the native PDF module.", "native-build-required");
+    }
+    const text = await pdfModule.extractText(uri);
     if (!text.trim()) {
       throw new DocumentImportError("No selectable text was found. This PDF may be a scanned image. Import page images for optional on-device OCR; no network OCR was attempted.", "scanned-pdf");
     }
@@ -84,7 +88,8 @@ export async function extractDocumentText(
     throw new DocumentImportError("On-device OCR must be explicitly confirmed before processing this image.", "ocr-failed");
   }
   try {
-    const result = await recognizeText(uri);
+    const ocrModule = await import("expo-mlkit-ocr");
+    const result = await ocrModule.recognizeText(uri);
     if (!result.text.trim()) throw new Error("No text recognized.");
     return { text: result.text, kind, note: "Text recognized on this device. Review the extracted text for OCR mistakes." };
   } catch {
