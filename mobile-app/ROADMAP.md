@@ -1,11 +1,14 @@
 # Medmobile roadmap
 
-## MVP 0.1 — mobile workflow scaffold
+## MVP 0.2 — mobile workflow and document processing
 
 - [x] Cross-platform Expo / React Native project
 - [x] English and Spanish interface
 - [x] Home, workspace, history, and settings views
-- [x] Plain-text import and redacted-text sharing
+- [x] TXT, DOCX, and selectable-text PDF import with file/format limits
+- [x] Camera and photo-library OCR with explicit per-use disclosure and temporary-image cleanup
+- [x] Per-finding redaction review and before/after text preview
+- [x] Automated document, OCR, and redaction regression tests
 - [x] Local rules preview clearly separated from OpenMed
 - [x] Safety messaging and CI type/dependency checks
 
@@ -27,10 +30,10 @@ Steps 1 and 2 (photos) are covered by automated tests with a fake OCR engine and
 
 ## Next — reliable document handling
 
-- [ ] Add tests for every PII pattern, overlaps, false positives, and Unicode text
+- [x] Add regression tests for representative PII patterns, false positives, and Unicode text
 - [x] Add PDF and DOCX extraction with file-size and format validation (see Document Processing 1.0)
-- [ ] Add OCR as an explicit opt-in step with clear local/network processing disclosure
-- [ ] Add editable findings, manual exclusions, and before/after comparison
+- [x] Add explicitly confirmed on-device OCR for photos; scanned-PDF page OCR remains open
+- [x] Add editable finding decisions and before/after text comparison
 - [ ] Add encrypted at-rest document storage and a user-controlled retention policy
 - [ ] Add accessibility review and full Spanish-language QA
 
