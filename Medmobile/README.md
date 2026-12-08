@@ -1,58 +1,55 @@
 # Medmobile
 
-Mobile guide for running **OpenMed** on iPhone and Android: on-device clinical NLP
-(medical entity extraction and PII de-identification) without sending patient text to a cloud service.
+Mobile integration research for running [OpenMed](https://github.com/maziyarpanahi/openmed) in iPhone and Android apps: on-device clinical NLP (medical entity extraction and PII de-identification), with inference performed locally after required model and tokenizer artifacts are available.
 
-- Upstream project: https://github.com/maziyarpanahi/openmed (Apache-2.0 SDK)
+> **Important — v4.0 support status:** Do not interpret the presence of a Swift or Android API as a production support claim. The upstream [OpenMedKit Support Matrix](https://openmed.life/docs/openmedkit-support-matrix/) marks iOS MLX/CoreML runtime combinations as **experimental** at the v4.0 freeze. Android has **zero supported runtime cells**; its listed Android inference paths are experimental. The matrix also says no cell has real-device qualification or signed release evidence yet. Re-check this matrix before every release.
+
+- Upstream project: https://github.com/maziyarpanahi/openmed
 - Docs site: https://openmed.life/docs/
-- Snapshot: based on the OpenMed 4.0.0 docs and repository README, read on 2026-12-07.
+- Snapshot: based on the OpenMed 4.0.0 docs and repository README, reviewed 2026-12-08.
 
 ## Contents
 
 | File | What it covers |
 | --- | --- |
-| [README.md](README.md) | What OpenMed is, what it can do, which mobile path to pick |
+| [README.md](README.md) | What OpenMed is, what it can do, which mobile path to investigate |
 | [IPHONE.md](IPHONE.md) | iOS / iPadOS: OpenMedKit (Swift), MLX and CoreML, code, demos, gotchas |
 | [ANDROID.md](ANDROID.md) | Android: OpenMedKit (Kotlin), ONNX Runtime Mobile, Gradle setup, code, gotchas |
-| [SAFETY.md](SAFETY.md) | Clinical, privacy and licensing limits you must handle before shipping |
+| [SAFETY.md](SAFETY.md) | Clinical, privacy and licensing limits to resolve before shipping |
 
 Read [SAFETY.md](SAFETY.md) before building anything that touches real patient data.
 
 ## What OpenMed is
 
-OpenMed is a local-first toolkit for healthcare NLP. It runs medical models on hardware you control.
-The core idea: **model inference happens on the device**; models are downloaded once (or bundled), and
-patient text is not sent to a remote API by the SDK.
+OpenMed is a local-first toolkit for healthcare NLP. It runs model inference on hardware you control.
+The core idea: **inference can happen on-device**; models are downloaded once (or bundled), and patient text need not be sent to a remote inference API by the SDK. This does not remove your app's responsibility for downloads, telemetry, backups, crash reporting, OCR, analytics, or other data flows.
 
 Main capabilities listed in the docs:
 
 - **Clinical NER**: extract entities (conditions, medications, dosages, and so on) from clinical text.
 - **PII detection and de-identification**: detect identifiers and remove or transform them. Five methods:
   `mask`, `remove`, `replace`, `hash`, `shift_dates`. Reversible via `reidentify()` where supported.
-- **Model catalog**: 2,200+ medical models on the Hugging Face Hub, in formats for Python, MLX (Apple),
-  CoreML (Apple), ONNX / ONNX Runtime Mobile (Android), and browser ONNX/WebGPU.
-- **Multilingual PII**: 42 language codes are listed in the docs (for example `en`, `de`, `fr`, `es`, `ja`, `zh`, `hi`, `ar`).
-  Coverage varies by language and some are marked experimental, so test each language you ship.
+- **Model catalog**: 2,200+ medical models on the Hugging Face Hub, in formats for Python, MLX (Apple), CoreML (Apple), ONNX / ONNX Runtime Mobile (Android), and browser ONNX/WebGPU.
+- **Multilingual PII**: 42 language codes are listed in the docs (for example `en`, `de`, `fr`, `es`, `ja`, `zh`, `hi`, `ar`). Coverage varies by language and some are marked experimental, so test each language you ship.
 - **Structured and multimodal intake** (mostly Python/service side): OCR, PDF, DOCX, DICOM, HL7 v2, FHIR, CDA/C-CDA.
 - **Policy profiles, audit reports and release gates** (Python/service side).
 
-## Which mobile path to use
+## Which mobile path to investigate
 
-| You are building | Use | Notes |
+| Target | Path described in these notes | v4.0 support status |
 | --- | --- | --- |
-| iPhone / iPad app | **OpenMedKit (Swift)** with **MLX** | Real device only. Best for modern iOS 17+ apps. |
-| iPhone / iPad app, no MLX | **OpenMedKit (Swift)** with **CoreML** | Bundle a `.mlpackage`/`.mlmodelc`. Works in the Simulator. |
-| Android app | **OpenMedKit Android (Kotlin)** with **ONNX Runtime Mobile** | Model is an app-local directory. No network needed for inference. |
-| Mac-side prep / conversion | Python `openmed` package | Used to download, convert and qualify models. |
-| Web or hybrid app | ONNX/WebGPU or Transformers.js bundles | Not covered in depth here. |
-| Cross-platform RN app | React Native bridge | Mentioned in docs; not covered in depth here. |
+| iPhone / iPad | OpenMedKit (Swift) with MLX | Experimental; real-device qualification is not established by the support matrix |
+| iPhone / iPad | OpenMedKit (Swift) with CoreML | Experimental; simulator build evidence does not establish clinical or production qualification |
+| Android | OpenMedKit (Kotlin) with ONNX Runtime Mobile | Experimental; no Android runtime cell is marked supported at the v4.0 freeze |
+| Mac-side prep / conversion | Python `openmed` package | Separate preparation/reference workflow; not a mobile app |
+| Web or hybrid app | ONNX/WebGPU or Transformers.js bundles | Experimental and outside the depth of these notes |
+| Cross-platform RN app | React Native bridge | Experimental and outside the depth of these notes |
 
 ## Quick decision
 
-1. Need an iPhone app that runs on a real device with a modern model? → [IPHONE.md](IPHONE.md), MLX path.
-2. Need an iPhone app that must also run in the Simulator, or must be fully bundled? → [IPHONE.md](IPHONE.md), CoreML path.
-3. Need an Android app? → [ANDROID.md](ANDROID.md).
-4. Shipping to real patients or clinicians? → [SAFETY.md](SAFETY.md) first.
+1. Need an iPhone/iPad prototype? → [IPHONE.md](IPHONE.md); treat the iOS runtime path as experimental and validate on the actual target device.
+2. Need an Android prototype? → [ANDROID.md](ANDROID.md); treat runtime inference as experimental and test the exact ABI/device/model combination.
+3. Shipping to real patients or clinicians? → [SAFETY.md](SAFETY.md) first, plus qualified privacy, security, clinical, and regulatory review.
 
 ## Prepare models on a computer (both platforms)
 
@@ -85,18 +82,18 @@ print(deidentify("Patient John Doe, DOB 01/15/1970", method="mask").deidentified
 # Patient [first_name] [last_name], DOB [date]
 ```
 
-Use this to check a model's behavior on your own **synthetic** test notes before you touch a mobile build.
+Use synthetic test notes to check a model's behavior before you touch a mobile build.
 
 ## Where the mobile specifics come from
 
 Each platform file lists the exact sources it was built from. The main ones:
 
-- OpenMed docs: https://openmed.life/docs/ (Quick Start, OpenMedKit Swift, CoreML Export, Android ONNX Export, Android Span Parity)
+- OpenMed docs: https://openmed.life/docs/
+- OpenMedKit v4.0 support matrix: https://openmed.life/docs/openmedkit-support-matrix/
 - Repository README and `android/README.md`: https://github.com/maziyarpanahi/openmed
-- Swift package manifest: `Package.swift` in the repo root (SwiftPM URL below)
+- Swift package manifest: `Package.swift` in the repo root
 
 ## Version note
 
-The docs describe **OpenMed 4.0.0** (migration guide: https://openmed.life/docs/migration/3.3-to-4.0/).
-Pin the version in your app. The Android JitPack coordinate `v4.0.0` may not be published yet on every
-channel; check the tag exists before you depend on it.
+These notes describe OpenMed 4.0.0. Pin the SDK and model/tokenizer revisions in an application.
+Do not assume an Android JitPack coordinate, model artifact, or platform/runtime combination is production-ready merely because an installation example exists; verify the release tag and the current support matrix first.
