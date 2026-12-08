@@ -11,7 +11,7 @@ Cross-platform iOS and Android application built with Expo / React Native.
 - Analyze extracted text locally with a transparent demonstration rules engine.
 - Review each finding and choose whether it is included in the redacted text export.
 - Enforce a 15 MB import limit and reject unsupported or unreadable files.
-- Detect a small set of common identifiers (email, phone, SSN, date of birth, record ID).
+- Detect a limited set of labelled names and addresses, emails, phones, SSNs, dates of birth, and record IDs, plus selected English/Spanish clinical terms.
 - Preview and share a redacted text file.
 - Keep the current document in app memory only; no account or cloud upload is configured.
 
