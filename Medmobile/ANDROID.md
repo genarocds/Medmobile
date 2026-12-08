@@ -3,8 +3,10 @@
 Source: `android/README.md` in the OpenMed repo, the OpenMed docs "Android ONNX Export" and
 "Android Span Parity Protocol" (https://openmed.life/docs/export-onnx-android/ and
 https://openmed.life/docs/android-parity/). Code below comes from those sources. It has not been compiled in
-this project yet. Kotlin method names beyond `fromDirectory` and `analyzeText` are listed in the repo
+this project. Kotlin method names beyond `fromDirectory` and `analyzeText` are listed in the repo
 README but their exact signatures should be checked against the released AAR.
+
+> **Support qualification:** The upstream [v4.0 OpenMedKit Support Matrix](https://openmed.life/docs/openmedkit-support-matrix/) marks Android as **experimental-only** and lists zero supported Android runtime cells. It also states that the Android CI lane at freeze does not execute ONNX Runtime on an Android device/emulator. Treat this guide as prototype/build research, not a production compatibility guarantee. Verify the current matrix, exact AAR/tag, ABI, device, model, and runtime before release.
 
 ## 1. Requirements
 
@@ -56,9 +58,9 @@ Notes:
 
 ## 3. Get a model onto the phone
 
-Android inference reads an **app-local model directory**. It makes no network request during inference.
-So you convert a model on a computer and place the files in the app (for example in `assets/`, copied to
-`filesDir` on first launch, or downloaded by your app once).
+Android inference reads an **app-local model directory**. The documented runtime is intended to avoid network
+requests during inference. Model conversion, acquisition, integrity checks, and app-side download handling are
+separate trust/network steps.
 
 Convert on a computer with the Python package:
 
@@ -154,14 +156,15 @@ is merged in. Your app may add its own permissions. Keep the core free of them i
 
 - **16 KB page-size devices.** The DJL tokenizer native library (`libdjl_tokenizer.so`, from
   `ai.djl.android:tokenizer-native` 0.33.0) is linked with 4 KB alignment. On 16 KB-page devices it cannot load
-  until upstream ships an aligned build (tracked upstream as deepjavalibrary/djl#3815). Test on 16 KB emulator
-  images if you target newer devices, and check the release notes before you ship.
+  until upstream ships an aligned build (tracked upstream as deepjavalibrary/djl#3815). On current v4.0 guidance,
+  test on 16 KB emulator images and check release notes before shipping.
 - **`libc++_shared.so` load failure.** `dlopen failed: library "libc++_shared.so" not found` means the copy was
   stripped or is missing for that ABI. Check the packaging rules above.
 - **Demo apps.** `OpenMedScanDemo` uses CameraX and the optional ML Kit OCR module. `OpenMedMapleDemo` is an
   offline clinical studio that runs in synthetic preview mode without weights; it can load a pinned, checksummed
   ONNX Runtime Mobile bundle. Both are good references for UI.
 - **Kotlin version.** Consumers older than Kotlin 1.9 will not build the AAR.
+- **Support status.** A passing JVM test, build, or demo preview is not evidence that inference works on a target Android phone. Record actual device/emulator runtime evidence for every ABI and model you intend to ship.
 
 ## 7. Build the OpenMed Android library yourself (optional)
 
@@ -178,9 +181,10 @@ A dependency change without regenerating both fails the build.
 ## 8. Android checklist
 
 1. Pick a model with `-onnx-android` (or convert one with `--profile android`).
-2. Add the JitPack repo and `openmed:v4.0.0` (confirm the tag exists).
-3. Copy model files to app storage; check the directory loads.
-4. Add the `pickFirsts` and `excludes` rules if the build complains.
-5. Test on a real device, offline (airplane mode), and on a 16 KB-page image if you target one.
+2. Confirm the JitPack release tag exists and pin the exact dependency version.
+3. Copy model files to app storage; verify the directory and integrity checks.
+4. Add the `pickFirsts` and `excludes` rules only if the dependency graph requires them; verify the selected native library.
+5. Test on actual target devices, offline after model acquisition, and on a 16 KB-page image if applicable.
 6. Test with synthetic notes; confirm no PHI reaches logs or analytics.
 7. Run the release build with R8; confirm inference still works.
+8. Capture runtime, ABI, model revision, latency, memory, and parity evidence. Do not claim production support from compilation alone.
