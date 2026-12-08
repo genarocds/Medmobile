@@ -1,0 +1,9 @@
+SYNTHETIC TEST NOTE - NOT A REAL PATIENT
+Patient: Maria Example
+DOB: 02/14/1980
+MRN: MRN-12345678
+Phone: (787) 555-0142
+Email: maria.example@example.test
+SSN: 123-45-6789
+Address: 12 Calle Sol, San Juan
+History: hypertension; medication: lisinopril 10 mg daily.

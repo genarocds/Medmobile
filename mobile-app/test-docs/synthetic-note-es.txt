@@ -1,0 +1,5 @@
+NOTA SINTÉTICA DE PRUEBA
+Nombre del paciente: José Pérez
+Fecha de nacimiento: 03/09/1975
+Dirección: Calle Luna 5, Ponce
+Teléfono: (787) 555-0199
