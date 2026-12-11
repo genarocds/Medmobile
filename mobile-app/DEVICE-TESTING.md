@@ -47,6 +47,25 @@ Also record: phone model, Android version, whether Google Play services is prese
 first-OCR delay, and anything that looked wrong. Use the OCR text as given; never
 assume it is accurate.
 
+## Results: Samsung Galaxy FE 24, Android 17
+
+First OCR read took 17 seconds.
+
+| # | Test | Result |
+|---|---|---|
+| 1 | Import `synthetic-note.txt` | pass |
+| 2 | Import `synthetic-note.pdf` | **fail**: `Uncaught (in promise, id: 0): "TypeError: Cannot read property 'json' of null"` after picking the file. The error comes from pdf.js (via `unpdf`) running on React Native. Same text extracts correctly in Node. |
+| 3 | Import `synthetic-note.docx` | pass |
+| 4 | Read a photo | pass |
+| 5 | OCR in airplane mode | pass |
+| 6 | Scan with camera | pass |
+| 7 | File over 10 MB / renamed `.png` as `.pdf` | pass |
+| 8 | Spanish UI + `synthetic-note-es.txt` | pass |
+| 9 | Export redacted file | pass |
+| 10 | Close and reopen | pass |
+
+Open issue: PDF import on device. Needs a PDF text extractor that runs on React Native, or a native module.
+
 ## Known limits
 
 Scanned PDFs are not supported. Encrypted storage, accounts and sync do not exist yet.

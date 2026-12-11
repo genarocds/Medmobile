@@ -25,6 +25,12 @@
         }
       ],
       "./plugins/withMlKitOcrPredownload"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "bbfb4d09-acce-435d-b672-30e050d79e32"
+      }
+    },
+    "owner": "genaro.cds"
   }
 }
