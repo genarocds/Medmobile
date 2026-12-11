@@ -1,0 +1,23 @@
+apply plugin: 'com.android.library'
+apply plugin: 'kotlin-android'
+apply plugin: 'expo-module-gradle-plugin'
+
+group = 'expo.modules.openmedandroid'
+version = '0.1.0'
+
+android {
+  namespace 'expo.modules.openmedandroid'
+  defaultConfig {
+    versionCode 1
+    versionName '0.1.0'
+  }
+}
+
+repositories {
+  maven { url 'https://jitpack.io'; content { includeGroup 'com.github.maziyarpanahi' } }
+}
+
+dependencies {
+  // OpenMedKit v4.0.0 (Android support is experimental upstream; see docs/ANDROID.md).
+  implementation 'com.github.maziyarpanahi:openmed:v4.0.0'
+}

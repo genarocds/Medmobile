@@ -13,3 +13,4 @@ coverage/
 *.orig.*
 android/
 ios/
+!modules/openmed-android/android/
